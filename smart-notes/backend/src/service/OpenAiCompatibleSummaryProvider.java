@@ -10,7 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
+import java.util.*;
 
 /**
  * OpenAI-compatible Chat Completions summary provider.
@@ -19,6 +19,10 @@ import java.util.List;
  * unconfigured or unreachable.
  */
 public class OpenAiCompatibleSummaryProvider implements SummaryProvider {
+
+    private static final Set<String> TEXT_MIME_TYPES = new HashSet<>(Arrays.asList(
+            "text/plain", "text/markdown", "text/csv", "application/json"
+    ));
 
     private final String apiKey;
     private final String apiUrl;
@@ -49,28 +53,45 @@ public class OpenAiCompatibleSummaryProvider implements SummaryProvider {
     }
 
     @Override
-    public SummaryResult summarize(String title, String plainContent, List<String> tags) {
+    public SummaryResult summarize(String title, String plainContent, List<String> tags, List<AttachmentInput> attachments) {
         if (!isConfigured()) {
             return SummaryResult.notConfigured(getProviderName());
         }
 
         String trimmedBody = plainContent != null ? plainContent.trim() : "";
-        if (trimmedBody.isEmpty()) {
-            return SummaryResult.error(getProviderName(), "Cannot summarize an empty note.");
-        }
-
-        // Bound prompt size safely to avoid excessive token payloads
         if (trimmedBody.length() > 12000) {
             trimmedBody = trimmedBody.substring(0, 12000);
         }
 
+        StringBuilder attachmentText = new StringBuilder();
+        if (attachments != null) {
+            for (AttachmentInput att : attachments) {
+                if (att == null || att.getData() == null || att.getData().length == 0) continue;
+                String mime = att.getContentType() != null ? att.getContentType().toLowerCase(Locale.ROOT) : "";
+                if (TEXT_MIME_TYPES.contains(mime)) {
+                    String decoded = new String(att.getData(), StandardCharsets.UTF_8).trim();
+                    if (!decoded.isEmpty()) {
+                        if (decoded.length() > 6000) decoded = decoded.substring(0, 6000);
+                        attachmentText.append("\n--- Attached file: ")
+                                .append(att.getFilename()).append(" ---\n")
+                                .append(decoded).append("\n");
+                    }
+                }
+            }
+        }
+
+        if (trimmedBody.isEmpty() && attachmentText.length() == 0) {
+            return SummaryResult.error(getProviderName(), "Cannot summarize an empty note.");
+        }
+
         try {
             String tagContext = (tags != null && !tags.isEmpty()) ? String.join(", ", tags) : "none";
-            String userPrompt = "Summarize the following study/knowledge note concisely in 3-5 clear bullet points " +
+            String userPrompt = "Summarize the following study/knowledge note concisely in clear bullet points " +
                     "highlighting key concepts and takeaways.\n\n" +
                     "Title: " + (title != null ? title : "") + "\n" +
                     "Tags: " + tagContext + "\n\n" +
-                    "Content:\n" + trimmedBody;
+                    "Content:\n" + trimmedBody +
+                    (attachmentText.length() > 0 ? "\n\nAttached Text Documents:" + attachmentText : "");
 
             JsonObject sysMsg = new JsonObject();
             sysMsg.addProperty("role", "system");

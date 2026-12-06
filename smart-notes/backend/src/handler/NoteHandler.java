@@ -16,7 +16,9 @@ import model.Note;
 import model.Tag;
 import service.*;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.*;
 
 /**
@@ -475,7 +477,31 @@ public class NoteHandler extends BaseHandler {
             }
         }
 
-        SummaryProvider.SummaryResult result = summaryProvider.summarize(note.getTitle(), plainText, tagNames);
+        List<SummaryProvider.AttachmentInput> attInputs = new ArrayList<>();
+        if (attachmentStorage != null && attachmentStorage.isConfigured() && note.getAttachments() != null) {
+            long maxPerFileForAi = 4L * 1024 * 1024; // 4 MB per file
+            long totalAiBytes = 0;
+            long maxTotalAiBytes = 8L * 1024 * 1024; // 8 MB combined
+            int maxFiles = 3;
+
+            for (Attachment att : note.getAttachments()) {
+                if (attInputs.size() >= maxFiles) break;
+                if (att.getFileSize() <= 0 || att.getFileSize() > maxPerFileForAi) continue;
+                if (totalAiBytes + att.getFileSize() > maxTotalAiBytes) break;
+
+                try (InputStream in = attachmentStorage.open(att.getStorageKey())) {
+                    byte[] bytes = readBoundedStream(in, maxPerFileForAi);
+                    if (bytes.length > 0) {
+                        attInputs.add(new SummaryProvider.AttachmentInput(
+                                att.getOriginalFilename(), att.getContentType(), bytes));
+                        totalAiBytes += bytes.length;
+                    }
+                } catch (IOException ignored) {
+                }
+            }
+        }
+
+        SummaryProvider.SummaryResult result = summaryProvider.summarize(note.getTitle(), plainText, tagNames, attInputs);
         if (!result.isConfigured()) {
             Map<String, Object> err = new HashMap<>();
             err.put("error", result.getErrorMessage());
@@ -501,6 +527,21 @@ public class NoteHandler extends BaseHandler {
         resp.put("provider", result.getProviderName());
         resp.put("note", updated);
         sendJson(exchange, 200, resp);
+    }
+
+    private byte[] readBoundedStream(InputStream in, long limit) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        long total = 0;
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            total += n;
+            if (total > limit) {
+                return new byte[0];
+            }
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
     }
 
     private String getString(JsonObject obj, String key, String fallback) {

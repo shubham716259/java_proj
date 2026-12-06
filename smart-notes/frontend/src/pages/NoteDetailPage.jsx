@@ -129,7 +129,7 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
             className="btn btn-sm"
             onClick={handleSummarize}
             disabled={summarizing}
-            title={capabilities.aiSummaryEnabled ? 'Generate an AI summary for this note' : 'AI provider status checked on server'}
+            title={capabilities.aiSummaryEnabled ? 'Summarize note text and attached formula sheets/files' : 'AI provider status checked on server'}
           >
             {summarizing ? 'Summarizing...' : note.aiSummary ? 'Refresh summary' : 'Summarize'}
           </button>

@@ -3,7 +3,9 @@ FROM node:20-alpine AS frontend-build
 WORKDIR /frontend
 COPY smart-notes/frontend/package.json smart-notes/frontend/package-lock.json ./
 RUN npm ci
-COPY smart-notes/frontend/ ./
+COPY smart-notes/frontend/index.html smart-notes/frontend/vite.config.js ./
+COPY smart-notes/frontend/public/ ./public/
+COPY smart-notes/frontend/src/ ./src/
 RUN npm run build
 
 FROM eclipse-temurin:17-jdk-alpine AS backend-build

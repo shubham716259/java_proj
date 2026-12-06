@@ -1,13 +1,38 @@
 package service;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
  * Abstraction for AI-powered note summarization providers.
- * Allows plugging in any external AI API via environment configuration
- * without coupling handlers or frontend code to a specific vendor.
+ * Allows plugging in external AI APIs via environment configuration
+ * and supports optional attached images, PDFs, or text files.
  */
 public interface SummaryProvider {
+
+    class AttachmentInput {
+        private final String filename;
+        private final String contentType;
+        private final byte[] data;
+
+        public AttachmentInput(String filename, String contentType, byte[] data) {
+            this.filename = filename;
+            this.contentType = contentType;
+            this.data = data;
+        }
+
+        public String getFilename() {
+            return filename;
+        }
+
+        public String getContentType() {
+            return contentType;
+        }
+
+        public byte[] getData() {
+            return data;
+        }
+    }
 
     class SummaryResult {
         private final boolean success;
@@ -62,5 +87,9 @@ public interface SummaryProvider {
 
     boolean isConfigured();
 
-    SummaryResult summarize(String title, String plainContent, List<String> tags);
+    default SummaryResult summarize(String title, String plainContent, List<String> tags) {
+        return summarize(title, plainContent, tags, Collections.emptyList());
+    }
+
+    SummaryResult summarize(String title, String plainContent, List<String> tags, List<AttachmentInput> attachments);
 }

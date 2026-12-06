@@ -1,0 +1,13 @@
+# Exclude host OS binaries, secrets, runtime data, and build outputs from Docker context
+.git
+.env
+node_modules
+**/node_modules
+**/bin
+**/dist
+data
+**/data
+*.log
+*.pdf
+src_backup*
+**/src_backup*
