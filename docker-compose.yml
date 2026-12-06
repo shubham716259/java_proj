@@ -27,9 +27,10 @@ services:
       AUTO_MIGRATE: "true"
       ATTACHMENT_STORAGE_PROVIDER: local
       ATTACHMENT_STORAGE_DIR: /var/data/attachments
+      AI_SUMMARY_PROVIDER: ${AI_SUMMARY_PROVIDER:-gemini}
       AI_SUMMARY_API_KEY: ${AI_SUMMARY_API_KEY:-}
-      AI_SUMMARY_API_URL: ${AI_SUMMARY_API_URL:-https://api.openai.com/v1/chat/completions}
-      AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-gpt-4o-mini}
+      AI_SUMMARY_API_URL: ${AI_SUMMARY_API_URL:-https://generativelanguage.googleapis.com/v1beta}
+      AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-gemini-3.5-flash-lite}
     volumes:
       - attachment_data:/var/data/attachments
     depends_on:

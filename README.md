@@ -73,9 +73,10 @@ Configure credentials via environment variables (see `.env.example`):
 | `ATTACHMENT_S3_BUCKET` | S3 bucket name | *(required for `s3`)* |
 | `ATTACHMENT_S3_ACCESS_KEY` | S3 access key ID | *(required for `s3`)* |
 | `ATTACHMENT_S3_SECRET_KEY` | S3 secret access key | *(required for `s3`)* |
-| `AI_SUMMARY_API_KEY` | API key for OpenAI-compatible summaries | *(optional; disables AI button error gracefully when unset)* |
-| `AI_SUMMARY_API_URL` | Chat completions endpoint | `https://api.openai.com/v1/chat/completions` |
-| `AI_SUMMARY_MODEL` | Model name | `gpt-4o-mini` |
+| `AI_SUMMARY_PROVIDER` | `gemini` or `openai` (auto-detected if omitted) | `gemini` |
+| `AI_SUMMARY_API_KEY` | API key for Gemini (`GEMINI_API_KEY` also supported) or OpenAI-compatible provider | *(optional; disables AI button error gracefully when unset)* |
+| `AI_SUMMARY_API_URL` | Provider endpoint URL | `https://generativelanguage.googleapis.com/v1beta` |
+| `AI_SUMMARY_MODEL` | Model name | `gemini-3.5-flash-lite` |
 | `VITE_API_BASE_URL` | Optional frontend build-time API origin | Unset/empty uses same-origin `/api` |
 
 ---
