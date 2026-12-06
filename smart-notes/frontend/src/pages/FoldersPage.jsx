@@ -112,10 +112,11 @@ export default function FoldersPage({ onDataChange }) {
 
       {/* Create Folder Form */}
       <div className="form-card" style={{ marginBottom: '28px', maxWidth: '600px' }}>
-        <form onSubmit={handleCreate} style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+        <form onSubmit={handleCreate} style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
           <input
             type="text"
             className="form-input"
+            style={{ flex: '1 1 220px' }}
             placeholder="New folder name..."
             maxLength={100}
             value={newFolderName}

@@ -1,0 +1,6 @@
+# Local secrets & runtime data (never commit)
+.env
+smart-notes/backend/data/
+data/
+node_modules/
+*.log

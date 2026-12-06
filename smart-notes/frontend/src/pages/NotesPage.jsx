@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { getNotes, togglePin, deleteNote, getFolders, getTags } from '../api';
 import SearchBar from '../components/SearchBar';
@@ -6,7 +6,7 @@ import NoteList from '../components/NoteList';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Toast from '../components/Toast';
 
-export default function NotesPage({ onDataChange }) {
+export default function NotesPage({ syncRevision = 0, onDataChange }) {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const q = searchParams.get('q') || '';
@@ -22,38 +22,36 @@ export default function NotesPage({ onDataChange }) {
   const [tags, setTags] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState(null);
+  const [toastType, setToastType] = useState('error');
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  // Load filter options
+  const showToast = (msg, type = 'error') => {
+    setToastMessage(msg);
+    setToastType(type);
+  };
+
   useEffect(() => {
     getFolders().then(setFolders).catch(console.error);
     getTags().then(setTags).catch(console.error);
-  }, []);
+  }, [syncRevision]);
 
-  // Fetch notes when query params change
-  useEffect(() => {
-    let isCurrent = true;
+  const loadNotes = useCallback(async () => {
     setLoading(true);
-
-    getNotes({ q, folderId, tag, sort, order })
-      .then((res) => {
-        if (!isCurrent) return;
-        setNotes(res.notes || []);
-        setTotal(res.total || 0);
-        setRelatedSearches(res.relatedSearches || []);
-      })
-      .catch((err) => {
-        if (!isCurrent) return;
-        setToastMessage('Error loading notes: ' + err.message);
-      })
-      .finally(() => {
-        if (isCurrent) setLoading(false);
-      });
-
-    return () => {
-      isCurrent = false;
-    };
+    try {
+      const res = await getNotes({ q, folderId, tag, sort, order });
+      setNotes(res.notes || []);
+      setTotal(res.total || 0);
+      setRelatedSearches(res.relatedSearches || []);
+    } catch (err) {
+      showToast('Error loading notes: ' + err.message, 'error');
+    } finally {
+      setLoading(false);
+    }
   }, [q, folderId, tag, sort, order]);
+
+  useEffect(() => {
+    loadNotes();
+  }, [loadNotes, syncRevision]);
 
   const updateParam = (key, value) => {
     const next = new URLSearchParams(searchParams);
@@ -73,14 +71,14 @@ export default function NotesPage({ onDataChange }) {
     setSearchParams(new URLSearchParams());
   };
 
-  const handleTogglePin = async (id) => {
+  const handleTogglePin = async (id, version) => {
     try {
-      await togglePin(id);
-      const res = await getNotes({ q, folderId, tag, sort, order });
-      setNotes(res.notes || []);
+      await togglePin(id, version);
+      await loadNotes();
       if (onDataChange) onDataChange();
     } catch (err) {
-      setToastMessage('Error toggling pin: ' + err.message);
+      showToast('Error toggling pin: ' + err.message, 'error');
+      await loadNotes();
     }
   };
 
@@ -89,13 +87,11 @@ export default function NotesPage({ onDataChange }) {
     try {
       await deleteNote(deleteTarget.id);
       setDeleteTarget(null);
-      setToastMessage('Note deleted successfully.');
-      const res = await getNotes({ q, folderId, tag, sort, order });
-      setNotes(res.notes || []);
-      setTotal(res.total || 0);
+      showToast('Note deleted successfully.', 'success');
+      await loadNotes();
       if (onDataChange) onDataChange();
     } catch (err) {
-      setToastMessage('Failed to delete note: ' + err.message);
+      showToast('Failed to delete note: ' + err.message, 'error');
     }
   };
 
@@ -117,13 +113,12 @@ export default function NotesPage({ onDataChange }) {
         </Link>
       </div>
 
-      <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
+      <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage(null)} />
 
       {/* Filter & Sort Bar */}
       <div className="filter-bar">
         <SearchBar value={q} onChange={handleSearchChange} placeholder="Filter search..." />
 
-        {/* Folder filter */}
         <select
           value={folderId}
           onChange={(e) => updateParam('folderId', e.target.value)}
@@ -137,7 +132,6 @@ export default function NotesPage({ onDataChange }) {
           ))}
         </select>
 
-        {/* Tag filter */}
         <select
           value={tag}
           onChange={(e) => updateParam('tag', e.target.value)}
@@ -151,7 +145,6 @@ export default function NotesPage({ onDataChange }) {
           ))}
         </select>
 
-        {/* Sort & Order */}
         <select
           value={`${sort}_${order}`}
           onChange={(e) => {
@@ -180,7 +173,6 @@ export default function NotesPage({ onDataChange }) {
         )}
       </div>
 
-      {/* Search keyword banner & related searches */}
       {q && (
         <div style={{ marginBottom: '20px' }}>
           <div style={{ fontSize: '0.875rem', color: 'var(--muted)', marginBottom: '8px' }}>
@@ -207,11 +199,10 @@ export default function NotesPage({ onDataChange }) {
         </div>
       )}
 
-      {/* Note List */}
       <NoteList
         notes={notes}
         loading={loading}
-        emptyMessage={hasActiveFilters ? "Nothing matches your filter or search." : "No notes found. Create your first note!"}
+        emptyMessage={hasActiveFilters ? 'Nothing matches your filter or search.' : 'No notes found. Create your first note!'}
         showCreateAction={!hasActiveFilters}
         onTogglePin={handleTogglePin}
         onDeleteClick={(note) => setDeleteTarget(note)}

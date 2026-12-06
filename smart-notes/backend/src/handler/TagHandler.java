@@ -1,31 +1,39 @@
 package handler;
 
 import com.sun.net.httpserver.HttpExchange;
+import dao.SessionDAO;
 import dao.TagDAO;
+import dao.UserDAO;
 import model.Tag;
+import service.PasswordService;
 
 import java.io.IOException;
 import java.util.*;
 
 /**
- * REST Handler for Tag queries.
+ * Authenticated, user-scoped REST Handler for Tag queries.
  */
 public class TagHandler extends BaseHandler {
 
     private final TagDAO tagDAO;
 
-    public TagHandler(TagDAO tagDAO) {
+    public TagHandler(TagDAO tagDAO, SessionDAO sessionDAO, UserDAO userDAO, PasswordService passwordService) {
+        super(sessionDAO, userDAO, passwordService);
         this.tagDAO = tagDAO;
     }
 
     @Override
     protected void processRequest(HttpExchange exchange) throws Exception {
-        String method = exchange.getRequestMethod().toUpperCase();
+        AuthContext ctx = requireAuth(exchange);
+        if (ctx == null) return;
+
+        int userId = ctx.getUser().getId();
+        String method = exchange.getRequestMethod().toUpperCase(Locale.ROOT);
         String path = exchange.getRequestURI().getPath();
 
         if ("GET".equals(method) && ("/api/tags".equals(path) || "/api/tags/".equals(path))) {
-            List<Tag> tags = tagDAO.getAllTags();
-            Map<Integer, Integer> counts = tagDAO.getTagCounts();
+            List<Tag> tags = tagDAO.getAllTagsForUser(userId);
+            Map<Integer, Integer> counts = tagDAO.getTagCountsForUser(userId);
 
             List<Map<String, Object>> response = new ArrayList<>();
             for (Tag t : tags) {
@@ -40,6 +48,6 @@ public class TagHandler extends BaseHandler {
             return;
         }
 
-        sendError(exchange, 404, "Endpoint not found: " + path);
+        sendError(exchange, 404, "Endpoint not found.");
     }
 }

@@ -21,12 +21,9 @@ public class Main {
     public static void main(String[] args) {
         System.out.println("Starting Smart Notes application...");
 
-        // quick check to see if database is reachable
-        try (Connection conn = DBConnection.getConnection()) {
+        try (Connection conn = DBConnection.getCo / +nnection()) {
             System.out.println("Connected to MySQL database successfully.");
 
-            // Signup needs this table. Create it when the connected database is new.
-            // IF NOT EXISTS leaves existing accounts and data untouched.
             try (java.sql.Statement stmt = conn.createStatement()) {
                 stmt.executeUpdate("""
                         CREATE TABLE IF NOT EXISTS users (
@@ -39,15 +36,17 @@ public class Main {
             }
             System.out.println("Users table is ready.");
 
-            // Verify and auto-heal schema compatibility if user_id columns are missing
             try (java.sql.Statement stmt = conn.createStatement()) {
                 try {
                     stmt.executeUpdate("ALTER TABLE notes ADD COLUMN user_id INT NOT NULL DEFAULT 1");
-                } catch (SQLException ignored) {}
+                } catch (SQLException ignored) {
+                }
                 try {
                     stmt.executeUpdate("ALTER TABLE folders ADD COLUMN user_id INT NOT NULL DEFAULT 1");
-                } catch (SQLException ignored) {}
-            } catch (SQLException ignored) {}
+                } catch (SQLException ignored) {
+                }
+            } catch (SQLException ignored) {
+            }
         } catch (Exception e) {
             System.out.println("Warning: Could not connect to MySQL: " + e.getMessage());
             System.out.println("Check db.properties to make sure credentials and port are correct.");
@@ -59,7 +58,8 @@ public class Main {
         if (envPort != null && !envPort.isEmpty()) {
             try {
                 port = Integer.parseInt(envPort.trim());
-            } catch (NumberFormatException ignored) {}
+            } catch (NumberFormatException ignored) {
+            }
         } else {
             try (FileInputStream in = new FileInputStream("db.properties")) {
                 Properties p = new Properties();

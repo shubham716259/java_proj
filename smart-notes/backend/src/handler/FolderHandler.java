@@ -4,28 +4,35 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import dao.FolderDAO;
+import dao.SessionDAO;
+import dao.UserDAO;
 import model.Folder;
+import service.PasswordService;
 
 import java.io.IOException;
 import java.util.*;
 
 /**
- * REST Handler for Folder CRUD operations.
+ * Authenticated, user-scoped REST Handler for Folder CRUD operations.
  */
 public class FolderHandler extends BaseHandler {
 
     private final FolderDAO folderDAO;
 
-    public FolderHandler(FolderDAO folderDAO) {
+    public FolderHandler(FolderDAO folderDAO, SessionDAO sessionDAO, UserDAO userDAO, PasswordService passwordService) {
+        super(sessionDAO, userDAO, passwordService);
         this.folderDAO = folderDAO;
     }
 
     @Override
     protected void processRequest(HttpExchange exchange) throws Exception {
-        String method = exchange.getRequestMethod().toUpperCase();
+        AuthContext ctx = requireAuth(exchange);
+        if (ctx == null) return;
+
+        int userId = ctx.getUser().getId();
+        String method = exchange.getRequestMethod().toUpperCase(Locale.ROOT);
         String path = exchange.getRequestURI().getPath();
 
-        // 1. /api/folders/{id} (PUT, DELETE)
         if (path.matches(".*/api/folders/\\d+/?$")) {
             Integer id = extractIdFromPath(path, "/api/folders");
             if (id == null) {
@@ -35,13 +42,13 @@ public class FolderHandler extends BaseHandler {
 
             switch (method) {
                 case "GET":
-                    handleGetOne(exchange, id);
+                    handleGetOne(exchange, id, userId);
                     break;
                 case "PUT":
-                    handleUpdate(exchange, id);
+                    handleUpdate(exchange, id, userId);
                     break;
                 case "DELETE":
-                    handleDelete(exchange, id);
+                    handleDelete(exchange, id, userId);
                     break;
                 default:
                     sendError(exchange, 405, "Method Not Allowed");
@@ -49,14 +56,13 @@ public class FolderHandler extends BaseHandler {
             return;
         }
 
-        // 2. /api/folders (GET list, POST create)
         if ("/api/folders".equals(path) || "/api/folders/".equals(path)) {
             switch (method) {
                 case "GET":
-                    handleList(exchange);
+                    handleList(exchange, userId);
                     break;
                 case "POST":
-                    handleCreate(exchange);
+                    handleCreate(exchange, userId);
                     break;
                 default:
                     sendError(exchange, 405, "Method Not Allowed");
@@ -64,12 +70,12 @@ public class FolderHandler extends BaseHandler {
             return;
         }
 
-        sendError(exchange, 404, "Endpoint not found: " + path);
+        sendError(exchange, 404, "Endpoint not found.");
     }
 
-    private void handleList(HttpExchange exchange) throws IOException {
-        List<Folder> folders = folderDAO.getAllFolders();
-        Map<Integer, Integer> counts = folderDAO.getFolderNoteCounts();
+    private void handleList(HttpExchange exchange, int userId) throws IOException {
+        List<Folder> folders = folderDAO.getAllFolders(userId);
+        Map<Integer, Integer> counts = folderDAO.getFolderNoteCounts(userId);
 
         List<Map<String, Object>> response = new ArrayList<>();
         for (Folder f : folders) {
@@ -83,18 +89,18 @@ public class FolderHandler extends BaseHandler {
         sendJson(exchange, 200, response);
     }
 
-    private void handleGetOne(HttpExchange exchange, int id) throws IOException {
-        Folder folder = folderDAO.getFolderById(id);
+    private void handleGetOne(HttpExchange exchange, int id, int userId) throws IOException {
+        Folder folder = folderDAO.getFolderById(id, userId);
         if (folder == null) {
-            sendError(exchange, 404, "Folder not found with ID: " + id);
+            sendError(exchange, 404, "Folder not found.");
             return;
         }
         sendJson(exchange, 200, folder);
     }
 
-    private void handleCreate(HttpExchange exchange) throws IOException {
+    private void handleCreate(HttpExchange exchange, int userId) throws IOException {
         String body = readRequestBody(exchange);
-        if (body.isEmpty()) {
+        if (body.trim().isEmpty()) {
             sendError(exchange, 400, "Request body cannot be empty.");
             return;
         }
@@ -107,7 +113,8 @@ public class FolderHandler extends BaseHandler {
             return;
         }
 
-        String name = json.has("name") ? json.get("name").getAsString().trim() : "";
+        String name = json.has("name") && !json.get("name").isJsonNull()
+                ? json.get("name").getAsString().trim() : "";
         if (name.isEmpty()) {
             sendError(exchange, 400, "Folder name is required.");
             return;
@@ -117,18 +124,18 @@ public class FolderHandler extends BaseHandler {
             return;
         }
 
-        Folder created = folderDAO.createFolder(name);
+        Folder created = folderDAO.createFolder(name, userId);
         if (created != null) {
             sendJson(exchange, 201, created);
         } else {
-            sendError(exchange, 409, "Folder with this name already exists or database error.");
+            sendError(exchange, 409, "A folder with that name already exists.");
         }
     }
 
-    private void handleUpdate(HttpExchange exchange, int id) throws IOException {
-        Folder existing = folderDAO.getFolderById(id);
+    private void handleUpdate(HttpExchange exchange, int id, int userId) throws IOException {
+        Folder existing = folderDAO.getFolderById(id, userId);
         if (existing == null) {
-            sendError(exchange, 404, "Folder not found with ID: " + id);
+            sendError(exchange, 404, "Folder not found.");
             return;
         }
 
@@ -141,28 +148,33 @@ public class FolderHandler extends BaseHandler {
             return;
         }
 
-        String name = json.has("name") ? json.get("name").getAsString().trim() : "";
+        String name = json.has("name") && !json.get("name").isJsonNull()
+                ? json.get("name").getAsString().trim() : "";
         if (name.isEmpty()) {
             sendError(exchange, 400, "Folder name cannot be empty.");
             return;
         }
-
-        boolean updated = folderDAO.updateFolder(id, name);
-        if (updated) {
-            sendJson(exchange, 200, folderDAO.getFolderById(id));
-        } else {
-            sendError(exchange, 409, "Folder name already taken or update failed.");
-        }
-    }
-
-    private void handleDelete(HttpExchange exchange, int id) throws IOException {
-        Folder existing = folderDAO.getFolderById(id);
-        if (existing == null) {
-            sendError(exchange, 404, "Folder not found with ID: " + id);
+        if (name.length() > 100) {
+            sendError(exchange, 400, "Folder name cannot exceed 100 characters.");
             return;
         }
 
-        boolean deleted = folderDAO.deleteFolder(id);
+        boolean updated = folderDAO.updateFolder(id, name, userId);
+        if (updated) {
+            sendJson(exchange, 200, folderDAO.getFolderById(id, userId));
+        } else {
+            sendError(exchange, 409, "Folder name is already taken.");
+        }
+    }
+
+    private void handleDelete(HttpExchange exchange, int id, int userId) throws IOException {
+        Folder existing = folderDAO.getFolderById(id, userId);
+        if (existing == null) {
+            sendError(exchange, 404, "Folder not found.");
+            return;
+        }
+
+        boolean deleted = folderDAO.deleteFolder(id, userId);
         if (deleted) {
             Map<String, Object> resp = new HashMap<>();
             resp.put("success", true);

@@ -1,12 +1,12 @@
 package model;
 
 /**
- * Represents a folder that organizes notes.
- * Demonstrates basic encapsulation in OOP.
+ * Represents a folder that organizes notes for a specific user.
  */
 public class Folder {
     private int id;
     private String name;
+    private transient int userId;
 
     public Folder() {
     }
@@ -14,6 +14,12 @@ public class Folder {
     public Folder(int id, String name) {
         this.id = id;
         this.name = name;
+    }
+
+    public Folder(int id, String name, int userId) {
+        this.id = id;
+        this.name = name;
+        this.userId = userId;
     }
 
     public Folder(String name) {
@@ -34,6 +40,14 @@ public class Folder {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public int getUserId() {
+        return userId;
+    }
+
+    public void setUserId(int userId) {
+        this.userId = userId;
     }
 
     @Override

@@ -1,22 +1,30 @@
 package model;
 
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
- * Main entity representing a note.
- * Demonstrates OOP composition:
- * - Note HAS-A Folder (references one Folder object)
- * - Note HAS-MANY Tags (references a Set of Tag objects)
+ * Main entity representing a user-owned note.
+ * Supports plain text or sanitized HTML rich-text content, attachments,
+ * optional AI-generated summary, and optimistic concurrency versioning.
  */
 public class Note {
     private int id;
+    private transient int userId;
     private String title;
     private String content;
-    private Folder folder;           // HAS-A Folder (composition)
-    private Set<Tag> tags = new HashSet<>(); // HAS-MANY Tags (composition)
+    private String contentFormat = "plain";
+    private String contentHtml;
+    private Folder folder;
+    private Set<Tag> tags = new HashSet<>();
+    private List<Attachment> attachments = new ArrayList<>();
+    private String aiSummary;
+    private Timestamp aiSummaryUpdatedAt;
     private boolean isPinned;
+    private int version = 1;
     private Timestamp createdAt;
     private Timestamp updatedAt;
 
@@ -42,6 +50,14 @@ public class Note {
         this.id = id;
     }
 
+    public int getUserId() {
+        return userId;
+    }
+
+    public void setUserId(int userId) {
+        this.userId = userId;
+    }
+
     public String getTitle() {
         return title;
     }
@@ -56,6 +72,22 @@ public class Note {
 
     public void setContent(String content) {
         this.content = content;
+    }
+
+    public String getContentFormat() {
+        return contentFormat;
+    }
+
+    public void setContentFormat(String contentFormat) {
+        this.contentFormat = (contentFormat != null && !contentFormat.isEmpty()) ? contentFormat : "plain";
+    }
+
+    public String getContentHtml() {
+        return contentHtml;
+    }
+
+    public void setContentHtml(String contentHtml) {
+        this.contentHtml = contentHtml;
     }
 
     public Folder getFolder() {
@@ -80,12 +112,44 @@ public class Note {
         }
     }
 
+    public List<Attachment> getAttachments() {
+        return attachments;
+    }
+
+    public void setAttachments(List<Attachment> attachments) {
+        this.attachments = (attachments != null) ? attachments : new ArrayList<>();
+    }
+
+    public String getAiSummary() {
+        return aiSummary;
+    }
+
+    public void setAiSummary(String aiSummary) {
+        this.aiSummary = aiSummary;
+    }
+
+    public Timestamp getAiSummaryUpdatedAt() {
+        return aiSummaryUpdatedAt;
+    }
+
+    public void setAiSummaryUpdatedAt(Timestamp aiSummaryUpdatedAt) {
+        this.aiSummaryUpdatedAt = aiSummaryUpdatedAt;
+    }
+
     public boolean isPinned() {
         return isPinned;
     }
 
     public void setPinned(boolean pinned) {
         isPinned = pinned;
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    public void setVersion(int version) {
+        this.version = version > 0 ? version : 1;
     }
 
     public Timestamp getCreatedAt() {

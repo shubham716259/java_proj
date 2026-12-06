@@ -1,17 +1,36 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom';
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Link,
+  Navigate,
+  useNavigate,
+  useLocation,
+} from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Logo from './components/Logo';
 import ThemeToggle from './components/ThemeToggle';
+import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
 import NotesPage from './pages/NotesPage';
 import NoteDetailPage from './pages/NoteDetailPage';
 import NoteFormPage from './pages/NoteFormPage';
 import FoldersPage from './pages/FoldersPage';
-import { getFolders, getTags, getNotes } from './api';
+import {
+  getCurrentUser,
+  getCapabilities,
+  logout,
+  syncWorkspace,
+  onUnauthorized,
+} from './api';
 import './App.css';
 
-function AppLayout() {
+function AppShell({
+  user,
+  capabilities,
+  onLogout,
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const [folders, setFolders] = useState([]);
@@ -19,43 +38,54 @@ function AppLayout() {
   const [totalNotes, setTotalNotes] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [topSearch, setTopSearch] = useState('');
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [syncRevision, setSyncRevision] = useState(0);
   const topSearchRef = useRef(null);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 
-  // Sync topSearch with ?q= in URL
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const q = params.get('q') || '';
-    setTopSearch(q);
+    setTopSearch(params.get('q') || '');
   }, [location.search, location.pathname]);
 
-  const refreshSidebar = useCallback(async () => {
+  const refreshWorkspace = useCallback(async (triggerPageRefresh = false) => {
+    setSyncing(true);
     try {
-      const [foldersData, tagsData, notesData] = await Promise.all([
-        getFolders(),
-        getTags(),
-        getNotes(),
-      ]);
-      setFolders(foldersData || []);
-      setTags(tagsData || []);
-      setTotalNotes(notesData?.total || 0);
+      const data = await syncWorkspace(null);
+      setFolders(data.folders || []);
+      setTags(data.tags || []);
+      setTotalNotes((data.notes || []).length);
+      setLastSyncedAt(data.serverTime || new Date().toISOString());
+      if (triggerPageRefresh) {
+        setSyncRevision((r) => r + 1);
+      }
     } catch (err) {
-      console.error('Error refreshing sidebar:', err);
+      console.error('Error syncing workspace:', err);
+    } finally {
+      setSyncing(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshSidebar();
-  }, [refreshSidebar]);
+    refreshWorkspace(false);
+  }, [refreshWorkspace]);
+
+  // Auto-sync when tab regains focus from another device or window
+  useEffect(() => {
+    const handleFocus = () => {
+      refreshWorkspace(true);
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [refreshWorkspace]);
 
   // Global Ctrl+K / ⌘K / / shortcut to focus topbar search
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (
-        (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) &&
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA'
-      ) {
+      const activeTag = document.activeElement?.tagName;
+      const isEditing = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || document.activeElement?.isContentEditable;
+      if ((e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) && !isEditing) {
         e.preventDefault();
         topSearchRef.current?.focus();
         topSearchRef.current?.select();
@@ -83,14 +113,22 @@ function AppLayout() {
     }
   };
 
+  const syncLabel = syncing
+    ? 'Syncing...'
+    : lastSyncedAt
+      ? `Synced ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+      : 'Sync';
+
   return (
     <div className="app-layout">
       <Sidebar
+        user={user}
         folders={folders}
         tags={tags}
         totalNotes={totalNotes}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
+        onLogout={onLogout}
       />
 
       <div className="main-content">
@@ -101,14 +139,26 @@ function AppLayout() {
               className="mobile-menu-btn"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
             >
-              {mobileMenuOpen ? '✕' : '☰'}
+              {mobileMenuOpen ? (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              ) : (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="12" x2="21" y2="12" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+              )}
             </button>
             <Link to="/" className="topbar-brand-link" aria-label="Smart Notes Home">
               <Logo size={26} showText={false} />
             </Link>
             <div className="topbar-title">
-              Personal Knowledge Base &bull; CSE Project
+              Personal Knowledge Base
             </div>
           </div>
 
@@ -150,17 +200,7 @@ function AppLayout() {
                 title="Clear search (Esc)"
                 aria-label="Clear search"
               >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="18" y1="6" x2="6" y2="18" />
                   <line x1="6" y1="6" x2="18" y2="18" />
                 </svg>
@@ -174,19 +214,35 @@ function AppLayout() {
           </form>
 
           <div className="topbar-right">
-            <ThemeToggle />
-            <Link to="/notes/new" className="btn btn-primary topbar-new-btn">
+            <button
+              type="button"
+              className="sync-status-btn"
+              onClick={() => refreshWorkspace(true)}
+              disabled={syncing}
+              title="Sync notes across devices"
+            >
               <svg
-                width="16"
-                height="16"
+                className={syncing ? 'loading-spinner-icon' : ''}
+                width="14"
+                height="14"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2.5"
+                strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
               >
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+              <span className="sync-status-label">{syncLabel}</span>
+            </button>
+            <ThemeToggle />
+            <Link to="/notes/new" className="btn btn-primary topbar-new-btn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
@@ -197,12 +253,13 @@ function AppLayout() {
 
         <main className="content-area">
           <Routes>
-            <Route path="/" element={<DashboardPage onDataChange={refreshSidebar} />} />
-            <Route path="/notes" element={<NotesPage onDataChange={refreshSidebar} />} />
-            <Route path="/notes/new" element={<NoteFormPage onDataChange={refreshSidebar} />} />
-            <Route path="/notes/:id/edit" element={<NoteFormPage onDataChange={refreshSidebar} />} />
-            <Route path="/notes/:id" element={<NoteDetailPage onDataChange={refreshSidebar} />} />
-            <Route path="/folders" element={<FoldersPage onDataChange={refreshSidebar} />} />
+            <Route path="/" element={<DashboardPage syncRevision={syncRevision} onDataChange={() => refreshWorkspace(false)} />} />
+            <Route path="/notes" element={<NotesPage syncRevision={syncRevision} onDataChange={() => refreshWorkspace(false)} />} />
+            <Route path="/notes/new" element={<NoteFormPage onDataChange={() => refreshWorkspace(false)} />} />
+            <Route path="/notes/:id/edit" element={<NoteFormPage onDataChange={() => refreshWorkspace(false)} />} />
+            <Route path="/notes/:id" element={<NoteDetailPage capabilities={capabilities} syncRevision={syncRevision} onDataChange={() => refreshWorkspace(false)} />} />
+            <Route path="/folders" element={<FoldersPage onDataChange={() => refreshWorkspace(false)} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
       </div>
@@ -210,10 +267,78 @@ function AppLayout() {
   );
 }
 
+function AppRouter() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [capabilities, setCapabilities] = useState({
+    aiSummaryEnabled: false,
+    attachmentStorageEnabled: true,
+    maxAttachmentBytes: 10 * 1024 * 1024,
+  });
+
+  useEffect(() => {
+    onUnauthorized(() => {
+      setUser(null);
+    });
+
+    Promise.allSettled([getCurrentUser(), getCapabilities()])
+      .then(([meRes, capRes]) => {
+        if (meRes.status === 'fulfilled' && meRes.value?.user) {
+          setUser(meRes.value.user);
+        } else {
+          setUser(null);
+        }
+        if (capRes.status === 'fulfilled' && capRes.value) {
+          setCapabilities(capRes.value);
+        }
+      })
+      .finally(() => setAuthLoading(false));
+  }, []);
+
+  const handleLogout = async () => {
+    await logout();
+    setUser(null);
+  };
+
+  if (authLoading) {
+    return (
+      <div className="loading-state" style={{ minHeight: '100vh' }}>
+        <svg className="loading-spinner-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+        </svg>
+        <span>Loading Smart Notes...</span>
+      </div>
+    );
+  }
+
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={user ? <Navigate to="/" replace /> : <AuthPage mode="login" onAuthSuccess={setUser} />}
+      />
+      <Route
+        path="/signup"
+        element={user ? <Navigate to="/" replace /> : <AuthPage mode="signup" onAuthSuccess={setUser} />}
+      />
+      <Route
+        path="/*"
+        element={
+          user ? (
+            <AppShell user={user} capabilities={capabilities} onLogout={handleLogout} />
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+    </Routes>
+  );
+}
+
 export default function App() {
   return (
     <Router>
-      <AppLayout />
+      <AppRouter />
     </Router>
   );
 }

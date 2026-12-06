@@ -1,47 +1,62 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { getNoteById, togglePin, deleteNote } from '../api';
+import { getNoteById, togglePin, deleteNote, summarizeNote } from '../api';
 import NoteCard from '../components/NoteCard';
+import AttachmentsSection from '../components/AttachmentsSection';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Toast from '../components/Toast';
+import { formatDateTime, sanitizeHtmlForRender } from '../utils/htmlSanitizer';
 
-export default function NoteDetailPage({ onDataChange }) {
+export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, onDataChange }) {
   const { id } = useParams();
   const navigate = useNavigate();
 
   const [note, setNote] = useState(null);
   const [keywords, setKeywords] = useState([]);
-  const [relatedNotes, setRelatedNotes] = useState([]);
+  const [relatedMatches, setRelatedMatches] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [summarizing, setSummarizing] = useState(false);
+  const [summaryNotice, setSummaryNotice] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+  const [toastType, setToastType] = useState('error');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-  const loadNoteDetail = async () => {
+  const showToast = (msg, type = 'error') => {
+    setToastMessage(msg);
+    setToastType(type);
+  };
+
+  const loadNoteDetail = useCallback(async () => {
     setLoading(true);
     try {
       const data = await getNoteById(id);
       setNote(data.note);
       setKeywords(data.keywords || []);
-      setRelatedNotes(data.relatedNotes || []);
+      if (data.relatedMatches && data.relatedMatches.length > 0) {
+        setRelatedMatches(data.relatedMatches);
+      } else {
+        setRelatedMatches((data.relatedNotes || []).map((n) => ({ note: n, reasons: [] })));
+      }
     } catch (err) {
-      setToastMessage('Error loading note: ' + err.message);
+      showToast('Error loading note: ' + err.message, 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     loadNoteDetail();
-  }, [id]);
+  }, [loadNoteDetail, syncRevision]);
 
   const handleTogglePin = async () => {
     if (!note) return;
     try {
-      const updated = await togglePin(note.id);
+      const updated = await togglePin(note.id, note.version);
       setNote(updated);
       if (onDataChange) onDataChange();
     } catch (err) {
-      setToastMessage('Failed to toggle pin: ' + err.message);
+      showToast('Failed to toggle pin: ' + err.message, 'error');
+      loadNoteDetail();
     }
   };
 
@@ -52,18 +67,44 @@ export default function NoteDetailPage({ onDataChange }) {
       if (onDataChange) onDataChange();
       navigate('/notes');
     } catch (err) {
-      setToastMessage('Failed to delete note: ' + err.message);
+      showToast('Failed to delete note: ' + err.message, 'error');
+    }
+  };
+
+  const handleSummarize = async () => {
+    if (!note) return;
+    setSummarizing(true);
+    setSummaryNotice(null);
+    try {
+      const res = await summarizeNote(note.id);
+      if (res.note) {
+        setNote(res.note);
+      } else if (res.summary) {
+        setNote((prev) => ({ ...prev, aiSummary: res.summary }));
+      }
+      showToast('Summary generated and saved.', 'success');
+    } catch (err) {
+      setSummaryNotice(err.message || 'Could not generate AI summary right now.');
+    } finally {
+      setSummarizing(false);
     }
   };
 
   if (loading) {
-    return <div className="loading-state">Loading note details...</div>;
+    return (
+      <div className="loading-state">
+        <svg className="loading-spinner-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+        </svg>
+        <span>Loading note details...</span>
+      </div>
+    );
   }
 
   if (!note) {
     return (
       <div>
-        <Toast message={toastMessage || 'Note not found.'} />
+        <Toast message={toastMessage || 'Note not found.'} type="error" />
         <Link to="/notes" className="btn btn-sm">
           &larr; Back to notes
         </Link>
@@ -71,18 +112,29 @@ export default function NoteDetailPage({ onDataChange }) {
     );
   }
 
-  const updatedDate = note.updatedAt ? note.updatedAt.substring(0, 16) : '';
+  const updatedDate = formatDateTime(note.updatedAt);
+  const isRichHtml = note.contentFormat === 'html' && note.contentHtml;
+  const safeHtml = isRichHtml ? sanitizeHtmlForRender(note.contentHtml) : '';
 
   return (
     <div>
       {/* Top action bar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+      <div className="detail-action-bar">
         <Link to="/notes" className="btn btn-sm">
           &larr; Back to notes
         </Link>
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div className="detail-action-group">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={handleSummarize}
+            disabled={summarizing}
+            title={capabilities.aiSummaryEnabled ? 'Generate an AI summary for this note' : 'AI provider status checked on server'}
+          >
+            {summarizing ? 'Summarizing...' : note.aiSummary ? 'Refresh summary' : 'Summarize'}
+          </button>
           <button type="button" className="btn btn-sm" onClick={handleTogglePin}>
-            {note.isPinned ? "Unpin note" : "Pin note"}
+            {note.isPinned ? 'Unpin note' : 'Pin note'}
           </button>
           <Link to={`/notes/${note.id}/edit`} className="btn btn-sm">
             Edit
@@ -97,7 +149,7 @@ export default function NoteDetailPage({ onDataChange }) {
         </div>
       </div>
 
-      <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
+      <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage(null)} />
 
       {/* Main Note View Panel */}
       <article className="note-view-panel">
@@ -116,19 +168,61 @@ export default function NoteDetailPage({ onDataChange }) {
             ))
           )}
 
-          <span style={{ marginLeft: 'auto' }}>Updated: {updatedDate}</span>
+          <span className="note-view-version">
+            Updated {updatedDate} &bull; v{note.version || 1}
+          </span>
         </div>
 
-        {/* Note Content (plain string rendering preserves formatting safely) */}
-        <div className="note-view-body">
-          {note.content}
-        </div>
+        {/* Optional AI Summary Card */}
+        {(note.aiSummary || summaryNotice) && (
+          <div className="ai-summary-card">
+            <div className="ai-summary-header">
+              <span className="ai-summary-badge">AI Summary</span>
+              {note.aiSummaryUpdatedAt && (
+                <span className="ai-summary-time">
+                  Generated {formatDateTime(note.aiSummaryUpdatedAt)}
+                </span>
+              )}
+            </div>
+            {summaryNotice ? (
+              <p className="ai-summary-notice">{summaryNotice}</p>
+            ) : (
+              <div className="ai-summary-body">{note.aiSummary}</div>
+            )}
+          </div>
+        )}
 
-        {/* Suggestions & Keywords Section */}
+        {/* Note Content */}
+        {isRichHtml ? (
+          <div
+            className="note-view-body note-rich-body"
+            dangerouslySetInnerHTML={{ __html: safeHtml }}
+          />
+        ) : (
+          <div className="note-view-body">
+            {note.content}
+          </div>
+        )}
+
+        {/* File Attachments */}
+        <AttachmentsSection
+          noteId={note.id}
+          attachments={note.attachments || []}
+          capabilities={capabilities}
+          onAttachmentsChanged={() => {
+            loadNoteDetail();
+            if (onDataChange) onDataChange();
+          }}
+          onError={(msg) => showToast(msg, 'error')}
+        />
+
+        {/* Deterministic Context-Aware Suggestions */}
         <div className="suggestions-section">
-          <div className="suggestions-heading">Extracted Keywords (HashMap frequency)</div>
+          <div className="suggestions-heading">
+            Context Keywords (from title, tags, folder &amp; text)
+          </div>
           {keywords.length === 0 ? (
-            <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
+            <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
               No distinctive keywords extracted.
             </div>
           ) : (
@@ -145,15 +239,21 @@ export default function NoteDetailPage({ onDataChange }) {
             </div>
           )}
 
-          {/* Related Notes */}
-          {relatedNotes.length > 0 && (
+          {relatedMatches.length > 0 && (
             <div>
               <div className="suggestions-heading" style={{ marginTop: '20px' }}>
-                Related Notes (sharing keywords)
+                Related Notes
               </div>
               <div className="note-list">
-                {relatedNotes.map((rel) => (
-                  <NoteCard key={rel.id} note={rel} />
+                {relatedMatches.map((match) => (
+                  <div key={match.note.id} className="related-match-wrap">
+                    <NoteCard note={match.note} />
+                    {match.reasons && match.reasons.length > 0 && (
+                      <div className="related-match-reasons">
+                        Why suggested: {match.reasons.join(' • ')}
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
@@ -164,7 +264,7 @@ export default function NoteDetailPage({ onDataChange }) {
       <ConfirmDialog
         isOpen={showDeleteConfirm}
         title="Delete Note"
-        message={`Are you sure you want to delete "${note.title}"? This cannot be undone.`}
+        message={`Are you sure you want to delete "${note.title}" and its attachments? This cannot be undone.`}
         onConfirm={handleDelete}
         onCancel={() => setShowDeleteConfirm(false)}
       />

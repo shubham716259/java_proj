@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { getNotes, getRecentNotes, togglePin, deleteNote } from '../api';
 import SearchBar from '../components/SearchBar';
@@ -6,35 +6,37 @@ import NoteList from '../components/NoteList';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Toast from '../components/Toast';
 
-export default function DashboardPage({ onDataChange }) {
+export default function DashboardPage({ syncRevision = 0, onDataChange }) {
   const navigate = useNavigate();
   const [pinnedNotes, setPinnedNotes] = useState([]);
   const [recentNotes, setRecentNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState(null);
+  const [toastType, setToastType] = useState('error');
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const loadDashboardData = async () => {
+  const showToast = (msg, type = 'error') => {
+    setToastMessage(msg);
+    setToastType(type);
+  };
+
+  const loadDashboardData = useCallback(async () => {
     setLoading(true);
     try {
-      // Pinned notes
-      const allRes = await getNotes();
+      const [allRes, recent] = await Promise.all([getNotes(), getRecentNotes()]);
       const all = allRes.notes || [];
       setPinnedNotes(all.filter((n) => n.isPinned));
-
-      // Recent notes
-      const recent = await getRecentNotes();
       setRecentNotes(recent || []);
     } catch (err) {
-      setToastMessage('Failed to load dashboard: ' + err.message);
+      showToast('Failed to load dashboard: ' + err.message, 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadDashboardData();
-  }, []);
+  }, [loadDashboardData, syncRevision]);
 
   const handleSearch = (term) => {
     if (term.trim()) {
@@ -42,13 +44,14 @@ export default function DashboardPage({ onDataChange }) {
     }
   };
 
-  const handleTogglePin = async (id) => {
+  const handleTogglePin = async (id, version) => {
     try {
-      await togglePin(id);
+      await togglePin(id, version);
       loadDashboardData();
       if (onDataChange) onDataChange();
     } catch (err) {
-      setToastMessage('Error toggling pin: ' + err.message);
+      showToast('Error toggling pin: ' + err.message, 'error');
+      loadDashboardData();
     }
   };
 
@@ -57,11 +60,11 @@ export default function DashboardPage({ onDataChange }) {
     try {
       await deleteNote(deleteTarget.id);
       setDeleteTarget(null);
-      setToastMessage('Note deleted successfully.');
+      showToast('Note deleted successfully.', 'success');
       loadDashboardData();
       if (onDataChange) onDataChange();
     } catch (err) {
-      setToastMessage('Failed to delete note: ' + err.message);
+      showToast('Failed to delete note: ' + err.message, 'error');
     }
   };
 
@@ -85,7 +88,7 @@ export default function DashboardPage({ onDataChange }) {
         <SearchBar onChange={handleSearch} placeholder="Search across all notes..." />
       </div>
 
-      <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
+      <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage(null)} />
 
       {/* Pinned Notes Section */}
       <div style={{ marginBottom: '36px' }}>

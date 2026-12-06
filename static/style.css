@@ -18,7 +18,7 @@
   --bg: #f7f8fa;           /* Main webpage background color */
   --surface: #ffffff;      /* Cards, sidebar, modal background */
   --text: #1f2937;         /* Main text color (headings, body) */
-  --muted: #6b7280;        /* Secondary / subtitle / hint color */
+  --muted: #000000;        /* Secondary / subtitle / hint color */
   
   /* BRAND / PRIMARY COLOR:
    * Purple (Default): --accent: #6366f1;  --accent-soft: #eef2ff;
@@ -76,7 +76,7 @@
    * Default rounded:         --radius-sm: 8px;  --radius-md: 12px;
    * Extra rounded / bubbly:  --radius-sm: 16px; --radius-md: 24px; */
   --radius-sm: 8px;        /*  Button, input & tag corner radius */
-  --radius-md: 12px;       /*  Note cards & container corner radius */
+  --radius-md: 12px;       /* [CHANGE HERE]: Note cards & container corner radius */
   --radius-full: 999px;    /* Pill badges */
 
   /* -------------------------------------------------------------
@@ -1258,12 +1258,12 @@ textarea.form-input {
   min-width: 0;
 }
 
-/* [CHANGE HERE]: "Smart Notes" Logo Title Styling */
+/*"Smart Notes" Logo Title Styling */
 .logo-text {
   font-family: inherit;
-  font-size: 1.15rem;      /* [CHANGE HERE]: Change font size of "Smart Notes" (e.g., 1.4rem or 22px) */
-  font-weight: 700;        /* [CHANGE HERE]: 400 for regular, 700 for bold, 800 for extra bold */
-  color: var(--text-ink);  /* [CHANGE HERE]: Color of "Smart Notes" title */
+  font-size: 1.15rem;      /* font size of "Smart Notes" (e.g., 1.4rem or 22px) */
+  font-weight: 700;        /*  400 for regular, 700 for bold, 800 for extra bold */
+  color: var(--text-ink);  /*  Color of "Smart Notes" title */
   line-height: 1.2;
   text-decoration: none;
   letter-spacing: -0.02em;

@@ -3,9 +3,17 @@ import { NavLink, Link, useLocation } from 'react-router-dom';
 import Logo from './Logo';
 
 /**
- * Sidebar navigation displaying brand, primary links, folders, and tags.
+ * Sidebar navigation displaying brand, primary links, folders, tags, and signed-in user.
  */
-export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpen = false, onClose }) {
+export default function Sidebar({
+  user,
+  folders = [],
+  tags = [],
+  totalNotes = 0,
+  isOpen = false,
+  onClose,
+  onLogout,
+}) {
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
   const activeFolderId = searchParams.get('folderId');
@@ -14,6 +22,8 @@ export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpe
   const handleNavClick = () => {
     if (onClose) onClose();
   };
+
+  const initial = user?.username ? user.username.charAt(0).toUpperCase() : 'U';
 
   return (
     <aside className={`sidebar ${isOpen ? 'mobile-open' : ''}`}>
@@ -36,18 +46,7 @@ export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpe
             className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
           >
             <div className="nav-item-content">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="nav-item-icon"
-              >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon">
                 <rect x="3" y="3" width="7" height="9" rx="1" />
                 <rect x="14" y="3" width="7" height="5" rx="1" />
                 <rect x="14" y="12" width="7" height="9" rx="1" />
@@ -65,18 +64,7 @@ export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpe
             className={({ isActive }) => `nav-item ${isActive && !activeFolderId && !activeTagId ? 'active' : ''}`}
           >
             <div className="nav-item-content">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="nav-item-icon"
-              >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                 <polyline points="14 2 14 8 20 8" />
                 <line x1="16" y1="13" x2="8" y2="13" />
@@ -95,18 +83,7 @@ export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpe
             className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
           >
             <div className="nav-item-content">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="nav-item-icon"
-              >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon">
                 <path d="M12 20h9" />
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
               </svg>
@@ -121,18 +98,7 @@ export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpe
             className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
           >
             <div className="nav-item-content">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="nav-item-icon"
-              >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon">
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
               </svg>
               <span>Folders</span>
@@ -146,7 +112,7 @@ export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpe
       <div className="sidebar-heading">Folders</div>
       <ul className="nav-list">
         {folders.length === 0 ? (
-          <li style={{ padding: '6px 12px', fontSize: '0.8rem', color: 'var(--muted)' }}>
+          <li className="sidebar-empty-hint">
             No folders yet
           </li>
         ) : (
@@ -160,19 +126,7 @@ export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpe
                   className={`nav-item ${isFolderActive ? 'active' : ''}`}
                 >
                   <div className="nav-item-content">
-                    <svg
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                      className="nav-item-icon"
-                      style={{ opacity: 0.7 }}
-                    >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon" style={{ opacity: 0.7 }}>
                       <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                     </svg>
                     <span>{folder.name}</span>
@@ -189,7 +143,7 @@ export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpe
       <div className="sidebar-heading">Tags</div>
       <div className="sidebar-tags">
         {tags.length === 0 ? (
-          <span style={{ fontSize: '0.8rem', color: 'var(--muted)', padding: '0 4px' }}>No tags yet</span>
+          <span className="sidebar-empty-hint">No tags yet</span>
         ) : (
           tags.map((tag) => {
             const isTagActive = location.pathname === '/notes' && activeTagId === String(tag.id);
@@ -207,9 +161,25 @@ export default function Sidebar({ folders = [], tags = [], totalNotes = 0, isOpe
         )}
       </div>
 
-      <div className="sidebar-footer">
-        Notes project &bull; CSE
-      </div>
+      {/* Signed-in Account Footer */}
+      {user && (
+        <div className="sidebar-user">
+          <div className="user-meta">
+            <span className="user-avatar" aria-hidden="true">{initial}</span>
+            <span className="user-name" title={user.username}>{user.username}</span>
+          </div>
+          <button
+            type="button"
+            className="logout-link-btn"
+            onClick={() => {
+              handleNavClick();
+              if (onLogout) onLogout();
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

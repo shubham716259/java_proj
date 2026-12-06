@@ -5,13 +5,13 @@ services:
     image: mysql:8.0
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_me_local_only}
       MYSQL_DATABASE: notes_db
     ports:
       - "3306:3306"
     volumes:
       - db_data:/var/lib/mysql
-      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      - ./smart-notes/backend/migrations/V1__baseline_schema.sql:/docker-entrypoint-initdb.d/V1__baseline_schema.sql
 
   web:
     build: .
@@ -20,11 +20,21 @@ services:
       - "8080:8080"
     environment:
       PORT: 8080
+      FRONTEND_DIST_DIR: /app/frontend-dist
       DB_URL: jdbc:mysql://db:3306/notes_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
       DB_USER: root
-      DB_PASSWORD: rootpassword
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_me_local_only}
+      AUTO_MIGRATE: "true"
+      ATTACHMENT_STORAGE_PROVIDER: local
+      ATTACHMENT_STORAGE_DIR: /var/data/attachments
+      AI_SUMMARY_API_KEY: ${AI_SUMMARY_API_KEY:-}
+      AI_SUMMARY_API_URL: ${AI_SUMMARY_API_URL:-https://api.openai.com/v1/chat/completions}
+      AI_SUMMARY_MODEL: ${AI_SUMMARY_MODEL:-gpt-4o-mini}
+    volumes:
+      - attachment_data:/var/data/attachments
     depends_on:
       - db
 
 volumes:
   db_data:
+  attachment_data:

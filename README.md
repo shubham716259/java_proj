@@ -1,76 +1,117 @@
 # Personal Knowledge Base and Smart Notes
 
-This is a personal notes web application I built for my 2nd-year CSE project. It runs completely on standard Java with MySQL, without using any external frameworks like Spring or Tomcat. I used the built-in HttpServer in com.sun.net.httpserver, so the whole backend runs directly from the command line with just the MySQL connector jar on the classpath.
+A full-stack personal knowledge management web application built with a **React 18 + Vite** SPA frontend (installable as a PWA) and a **Core Java 17 + JDBC** REST API (`com.sun.net.httpserver.HttpServer`) backed by **MySQL 8 / TiDB Cloud**.
 
-## What it does
+---
 
-The application lets users register, log in, and manage their own private notebook of study notes, folders, and tags.
+## Key Capabilities
 
-- User Authentication: Secure signup and login with SHA-256 hashed passwords and cookie-based session tokens.
-- User Isolation: Each user has their own private folders and notes. Unauthenticated visitors are automatically redirected to the login page.
-- Notes Management: Notes have a title, content, an optional folder, and multiple comma-separated tags.
-- Pinning: Pinned notes stick to the top of the note list and are highlighted on the dashboard.
-- Dashboard: Shows pinned notes and the 10 most recently updated notes for the logged-in user.
-- Keyword Search: Checks both title and content using Java string methods (toLowerCase, indexOf). Matching words get highlighted on the screen with yellow mark tags. Title matches are weighted heavier than body matches.
-- Smart Suggestions: Strips common stopwords and uses a HashMap to count the most frequent words. It then suggests other notes in the user's notebook sharing those keywords, and recommends related tags using a HashSet.
-- Folders: Folders can be created, renamed, or deleted. If a folder is deleted, its notes are kept safe and their folder id is simply set to unfiled.
-- Safe Actions: All delete operations go through an explicit confirmation page.
+* **Secure Multi-User Accounts & Sessions**: Signup, login, and logout backed by salted `PBKDF2WithHmacSHA256` password hashing (with automatic transparent upgrade of legacy SHA-256 hashes on login), persistent `user_sessions` tokens stored hashed in MySQL, `HttpOnly; SameSite=Lax` cookies, CSRF protection (`X-CSRF-Token`), and `Bearer` token support for future mobile clients.
+* **Strict Per-User Isolation**: Every note, folder, tag query, attachment download/delete, and AI summary is scoped to the authenticated `user_id`.
+* **Rich Text & Plain-Text Notes**: Accessible rich-text editor (`RichTextEditor.jsx`) plus plain-text mode. All HTML content is sanitized server-side using an explicit tag/attribute allowlist (`HtmlSanitizerService`) before persistence.
+* **File Attachments**: Attach, preview, download, and delete files on notes with server-side extension, MIME, magic-byte, and file-size validation, UUID storage keys, and pluggable storage (`S3AttachmentStorage` for S3/R2/B2/MinIO or `LocalAttachmentStorage` for local/mounted persistent disks).
+* **Context-Aware Suggestions**: Deterministic, explainable keyword extraction and related-note recommendations scoring shared tags, folder context, title tokens, and plain-text body content (excluding the current note).
+* **Optional AI Summaries**: User-triggered **Summarize** action behind `SummaryProvider` (`OpenAiCompatibleSummaryProvider`), configured strictly via server environment variables. Gracefully stays usable if no API key is configured.
+* **Cross-Device Cloud Sync & Conflict Detection**: Optimistic concurrency `version` tracking detects concurrent edits and presents `409 VERSION_CONFLICT` recovery choices (load server version or overwrite intentionally). Private API data is excluded from public and service-worker caches.
+* **Responsive Web & Installable PWA**: Mobile, tablet, and desktop responsive layout with web app manifest and app-shell-only service worker.
 
-## Setting up MySQL
+---
 
-1. Make sure MySQL 8 is running.
-2. Open a terminal and run the schema file to create the database, tables, and seed data:
+## Repository Layout
 
-```bash
-mysql -u root -p < schema.sql
+* `smart-notes/frontend/` — Active React 18 + Vite application (`src/`, `public/manifest.webmanifest`, `public/sw.js`)
+* `smart-notes/backend/` — Target Core Java 17 REST API (`src/`, `migrations/`, `lib/`)
+* `Dockerfile` & `docker-compose.yml` — Single-service production container building both React and Java API
+* `.env.example` — Template for all environment variables (keep real secrets out of Git)
+
+---
+
+## Database Setup & Non-Destructive Migrations
+
+> **Warning:** Legacy `schema.sql` files contain `DROP TABLE IF EXISTS` statements. Do **not** run them on a database with existing data.
+
+Instead, use the versioned, non-destructive migrations in `smart-notes/backend/migrations/`:
+
+1. `V1__baseline_schema.sql` — Safe `CREATE TABLE IF NOT EXISTS` baseline tables.
+2. `V2__auth_and_user_ownership.sql` — Widens `users.password_hash` to `VARCHAR(255)` for PBKDF2, creates `user_sessions`, and adds `user_id` ownership columns.
+3. `V3__attachments_rich_text_ai_sync.sql` — Creates `note_attachments` and adds `content_format`, `content_html`, `ai_summary`, `ai_summary_updated_at`, and `version` columns to `notes`.
+
+When `AUTO_MIGRATE=true` (the default), `MigrationRunner` applies missing tables/columns non-destructively at startup and records applied versions in `schema_migrations`.
+
+### Assigning Legacy Single-User Notes to an Account
+
+If you migrated an existing single-user database where `notes.user_id` or `folders.user_id` is `NULL`:
+1. Start the app and create/sign into your account in the UI.
+2. Find your user ID and assign legacy rows:
+   ```sql
+   SELECT id, username FROM users;
+   UPDATE folders SET user_id = <YOUR_USER_ID> WHERE user_id IS NULL;
+   UPDATE notes   SET user_id = <YOUR_USER_ID> WHERE user_id IS NULL;
+   ```
+
+---
+
+## Environment Variables
+
+Configure credentials via environment variables (see `.env.example`):
+
+| Variable | Purpose | Default / Example |
+| :--- | :--- | :--- |
+| `PORT` | HTTP server port | `8080` |
+| `DB_URL` | MySQL / TiDB JDBC URL | `jdbc:mysql://127.0.0.1:3306/notes_db?...` |
+| `DB_USER` | Database username | `root` |
+| `DB_PASSWORD` | Database password | *(required)* |
+| `AUTO_MIGRATE` | Run non-destructive migrations on startup | `true` |
+| `FRONTEND_DIST_DIR` | Directory containing built React SPA | `/app/frontend-dist` (Docker) / `../frontend/dist` |
+| `CORS_ALLOWED_ORIGIN` | Allowed frontend origin(s), comma-separated | `http://localhost:5173` |
+| `COOKIE_SECURE` | Set `Secure` attribute on session cookies | `true` in HTTPS production |
+| `ATTACHMENT_STORAGE_PROVIDER` | `local`, `s3`, or `disabled` | `local` locally; `s3` or persistent disk in containers |
+| `ATTACHMENT_STORAGE_DIR` | Persistent directory when using `local` provider | `./data/attachments` or Render disk mount `/var/data/attachments` |
+| `ATTACHMENT_MAX_BYTES` | Max upload size per attachment | `10485760` (10 MB) |
+| `ATTACHMENT_S3_ENDPOINT` | S3-compatible endpoint URL (AWS S3 / R2 / MinIO / B2) | *(required for `s3`)* |
+| `ATTACHMENT_S3_REGION` | S3 region | `us-east-1` |
+| `ATTACHMENT_S3_BUCKET` | S3 bucket name | *(required for `s3`)* |
+| `ATTACHMENT_S3_ACCESS_KEY` | S3 access key ID | *(required for `s3`)* |
+| `ATTACHMENT_S3_SECRET_KEY` | S3 secret access key | *(required for `s3`)* |
+| `AI_SUMMARY_API_KEY` | API key for OpenAI-compatible summaries | *(optional; disables AI button error gracefully when unset)* |
+| `AI_SUMMARY_API_URL` | Chat completions endpoint | `https://api.openai.com/v1/chat/completions` |
+| `AI_SUMMARY_MODEL` | Model name | `gpt-4o-mini` |
+| `VITE_API_BASE_URL` | Optional frontend build-time API origin | Unset/empty uses same-origin `/api` |
+
+---
+
+## Running Locally
+
+### 1. Start the Java Backend
+
+```powershell
+cd smart-notes/backend
+javac --release 17 -encoding UTF-8 -cp "lib/mysql-connector-j.jar;lib/gson.jar;src" -d bin src/model/*.java src/util/*.java src/dao/*.java src/service/*.java src/handler/*.java src/Main.java
+$env:DB_PASSWORD="your_mysql_password"
+java -cp "bin;lib/mysql-connector-j.jar;lib/gson.jar" Main
 ```
 
-This creates the `notes_db` database with 5 tables (`users`, `folders`, `notes`, `tags`, `note_tags`).
+### 2. Start the React Dev Server
 
-3. Check the `db.properties` file in the project root to match your local MySQL settings:
+In another terminal:
 
-```properties
-db.url=jdbc:mysql://127.0.0.1:3307/notes_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
-db.user=root
-db.password=
-server.port=8080
+```powershell
+cd smart-notes/frontend
+npm install
+npm run dev
 ```
 
-*(Note: If your MySQL server runs on default port 3306 or has a password, update `db.url` and `db.password` accordingly).*
+Open `http://localhost:5173/`. Vite proxies `/api/*` directly to `http://localhost:8080`, or you can build the frontend (`npm run build`) and access the combined app directly at `http://localhost:8080/`.
 
-## How to compile and run
+---
 
-I put `mysql-connector-j.jar` in the `lib/` folder so no build tool is needed.
+## Deploying to Render (Single Docker Service)
 
-### Compiling from terminal
+The root `Dockerfile` builds `smart-notes/frontend` (`npm run build`), compiles `smart-notes/backend` (JDK 17), and serves both the React app and `/api/*` endpoints from one container on `$PORT`.
 
-From the project root directory:
-
-```bash
-javac -encoding UTF-8 -cp "lib/mysql-connector-j.jar;src" -d bin src/com/notes/model/*.java src/com/notes/dao/*.java src/com/notes/helper/*.java src/com/notes/web/*.java src/com/notes/Main.java
-```
-
-Or just double-click `build.bat` on Windows.
-
-### Running the server
-
-```bash
-java -cp "bin;lib/mysql-connector-j.jar" com.notes.Main
-```
-
-Or double-click `run.bat` on Windows.
-
-## URL to open
-
-Once the console prints `Server running at http://localhost:8080/`, open your web browser and go to:
-
-http://localhost:8080/
-
-If you are not logged in, you will be directed to the login page (`/login`). You can log in with your account or click "Create account" to register a new user.
-
-## Known limitations
-
-1. Since I did not use a connection pool library, each query opens a new connection via DriverManager. This is fine for single-user local usage, but under hundreds of concurrent users it would slow down.
-2. The keyword search is purely in-memory string matching on the fetched notes rather than full-text indexing in MySQL. It works fast for hundreds of notes, but a production system with millions of notes would need MySQL FULLTEXT indexes or Elasticsearch.
-3. The server uses com.sun.net.httpserver.HttpServer which does not support HTTPS out of the box without manual SSLContext configuration, so it is meant for local network development.
-4. Sessions are kept in memory using a ConcurrentHashMap; restarting the Java process logs out active sessions.
+1. Connect this repository to a **Render Web Service** (Environment: **Docker**).
+2. Add your database environment variables (`DB_URL`, `DB_USER`, `DB_PASSWORD`, `COOKIE_SECURE=true`, `RENDER=true`).
+3. For persistent attachments on Render, either:
+   * Configure an S3-compatible bucket (`ATTACHMENT_STORAGE_PROVIDER=s3` + `ATTACHMENT_S3_*` vars), **or**
+   * Attach a Render Persistent Disk and set `ATTACHMENT_STORAGE_PROVIDER=local` and `ATTACHMENT_STORAGE_DIR=/var/data/attachments`.
+4. Optionally set `AI_SUMMARY_API_KEY` (and `AI_SUMMARY_API_URL` / `AI_SUMMARY_MODEL`) to enable note summaries.

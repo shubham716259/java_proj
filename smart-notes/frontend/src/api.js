@@ -1,23 +1,120 @@
 /**
  * Centralized API client using fetch().
- * Connects to the Core Java backend REST endpoints on http://localhost:8080/api.
+ * Uses same-origin '/api' by default (when Java serves the React build or Vite proxy runs),
+ * or VITE_API_BASE_URL when hosted separately.
  */
 
-const API_BASE = 'http://localhost:8080/api';
+const CONFIGURED_ORIGIN = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
+export const API_BASE = `${CONFIGURED_ORIGIN}/api`;
+
+let csrfToken = '';
+let unauthorizedListener = null;
+
+export function setCsrfToken(token) {
+  csrfToken = token || '';
+}
+
+export function onUnauthorized(listener) {
+  unauthorizedListener = listener;
+}
+
+async function apiFetch(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const headers = new Headers(options.headers || {});
+
+  const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+  if (isWrite && csrfToken) {
+    headers.set('X-CSRF-Token', csrfToken);
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    method,
+    headers,
+    credentials: 'include',
+    cache: 'no-store',
+  });
+
+  if (res.status === 401 && unauthorizedListener && !path.startsWith('/auth/login') && !path.startsWith('/auth/signup')) {
+    unauthorizedListener();
+  }
+
+  return res;
+}
 
 async function handleResponse(res) {
   if (!res.ok) {
-    let errorMsg = `HTTP Error ${res.status}`;
+    let errorMsg = `Request failed (${res.status})`;
+    let data = null;
     try {
-      const data = await res.json();
+      data = await res.json();
       if (data && data.error) errorMsg = data.error;
     } catch (e) {
-      // Body not JSON
+      // Non-JSON response
     }
-    throw new Error(errorMsg);
+    const err = new Error(errorMsg);
+    err.status = res.status;
+    if (data) {
+      err.code = data.code;
+      err.latestNote = data.latestNote;
+      err.configured = data.configured;
+    }
+    throw err;
   }
   if (res.status === 204) return null;
   return res.json();
+}
+
+// Capabilities / Health
+export async function getCapabilities() {
+  const res = await apiFetch('/capabilities');
+  return handleResponse(res);
+}
+
+// Authentication API
+export async function getCurrentUser() {
+  const res = await apiFetch('/auth/me');
+  const data = await handleResponse(res);
+  if (data?.csrfToken) setCsrfToken(data.csrfToken);
+  return data;
+}
+
+export async function login(username, password) {
+  const res = await apiFetch('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+  const data = await handleResponse(res);
+  if (data?.csrfToken) setCsrfToken(data.csrfToken);
+  return data;
+}
+
+export async function signup(username, password, confirmPassword) {
+  const res = await apiFetch('/auth/signup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password, confirmPassword }),
+  });
+  const data = await handleResponse(res);
+  if (data?.csrfToken) setCsrfToken(data.csrfToken);
+  return data;
+}
+
+export async function logout() {
+  try {
+    const res = await apiFetch('/auth/logout', { method: 'POST' });
+    await handleResponse(res);
+  } finally {
+    setCsrfToken('');
+  }
+}
+
+// Sync API
+export async function syncWorkspace(since = null) {
+  const qs = since ? `?since=${encodeURIComponent(since)}` : '';
+  const res = await apiFetch(`/sync${qs}`);
+  return handleResponse(res);
 }
 
 // Notes API
@@ -29,23 +126,23 @@ export async function getNotes(params = {}) {
   if (params.sort) query.set('sort', params.sort);
   if (params.order) query.set('order', params.order);
 
-  const url = `${API_BASE}/notes${query.toString() ? '?' + query.toString() : ''}`;
-  const res = await fetch(url);
+  const path = `/notes${query.toString() ? '?' + query.toString() : ''}`;
+  const res = await apiFetch(path);
   return handleResponse(res);
 }
 
 export async function getRecentNotes() {
-  const res = await fetch(`${API_BASE}/notes/recent`);
+  const res = await apiFetch('/notes/recent');
   return handleResponse(res);
 }
 
 export async function getNoteById(id) {
-  const res = await fetch(`${API_BASE}/notes/${id}`);
+  const res = await apiFetch(`/notes/${id}`);
   return handleResponse(res);
 }
 
 export async function createNote(noteData) {
-  const res = await fetch(`${API_BASE}/notes`, {
+  const res = await apiFetch('/notes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(noteData),
@@ -54,7 +151,7 @@ export async function createNote(noteData) {
 }
 
 export async function updateNote(id, noteData) {
-  const res = await fetch(`${API_BASE}/notes/${id}`, {
+  const res = await apiFetch(`/notes/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(noteData),
@@ -63,27 +160,58 @@ export async function updateNote(id, noteData) {
 }
 
 export async function deleteNote(id) {
-  const res = await fetch(`${API_BASE}/notes/${id}`, {
+  const res = await apiFetch(`/notes/${id}`, {
     method: 'DELETE',
   });
   return handleResponse(res);
 }
 
-export async function togglePin(id) {
-  const res = await fetch(`${API_BASE}/notes/${id}/pin`, {
+export async function togglePin(id, expectedVersion = null) {
+  const res = await apiFetch(`/notes/${id}/pin`, {
     method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: expectedVersion != null ? JSON.stringify({ expectedVersion }) : undefined,
   });
   return handleResponse(res);
 }
 
+export async function summarizeNote(id) {
+  const res = await apiFetch(`/notes/${id}/summarize`, {
+    method: 'POST',
+  });
+  return handleResponse(res);
+}
+
+// Attachments API
+export async function uploadAttachment(noteId, file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await apiFetch(`/notes/${noteId}/attachments`, {
+    method: 'POST',
+    body: formData,
+  });
+  return handleResponse(res);
+}
+
+export async function deleteAttachment(attachmentId) {
+  const res = await apiFetch(`/attachments/${attachmentId}`, {
+    method: 'DELETE',
+  });
+  return handleResponse(res);
+}
+
+export function getAttachmentUrl(attachmentId, inline = false) {
+  return `${API_BASE}/attachments/${attachmentId}${inline ? '?inline=1' : ''}`;
+}
+
 // Folders API
 export async function getFolders() {
-  const res = await fetch(`${API_BASE}/folders`);
+  const res = await apiFetch('/folders');
   return handleResponse(res);
 }
 
 export async function createFolder(name) {
-  const res = await fetch(`${API_BASE}/folders`, {
+  const res = await apiFetch('/folders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
@@ -92,7 +220,7 @@ export async function createFolder(name) {
 }
 
 export async function updateFolder(id, name) {
-  const res = await fetch(`${API_BASE}/folders/${id}`, {
+  const res = await apiFetch(`/folders/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
@@ -101,7 +229,7 @@ export async function updateFolder(id, name) {
 }
 
 export async function deleteFolder(id) {
-  const res = await fetch(`${API_BASE}/folders/${id}`, {
+  const res = await apiFetch(`/folders/${id}`, {
     method: 'DELETE',
   });
   return handleResponse(res);
@@ -109,6 +237,6 @@ export async function deleteFolder(id) {
 
 // Tags API
 export async function getTags() {
-  const res = await fetch(`${API_BASE}/tags`);
+  const res = await apiFetch('/tags');
   return handleResponse(res);
 }
