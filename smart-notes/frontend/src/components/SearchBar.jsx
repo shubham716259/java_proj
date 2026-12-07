@@ -17,7 +17,6 @@ export default function SearchBar({
 }) {
   const [searchTerm, setSearchTerm] = useState(value || '');
   const inputRef = useRef(null);
-  const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 
   // Keep local state in sync when parent resets value
   useEffect(() => {
@@ -34,24 +33,6 @@ export default function SearchBar({
 
     return () => clearTimeout(timer);
   }, [searchTerm, value, onChange]);
-
-  // Global shortcut: Ctrl+K or ⌘K or / focuses search input
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (
-        (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) &&
-        document.activeElement?.tagName !== 'INPUT' &&
-        document.activeElement?.tagName !== 'TEXTAREA'
-      ) {
-        e.preventDefault();
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
 
   const handleClear = () => {
     setSearchTerm('');
@@ -100,7 +81,7 @@ export default function SearchBar({
         autoFocus={autoFocus}
         aria-label="Search notes"
       />
-      {searchTerm ? (
+      {searchTerm && (
         <button
           type="button"
           className="search-clear-btn"
@@ -123,11 +104,6 @@ export default function SearchBar({
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
         </button>
-      ) : (
-        <kbd className="search-kbd-hint" title={`Press ${isMac ? '⌘K' : 'Ctrl+K'} or / to search`}>
-          <span className="search-kbd-key">{isMac ? '⌘' : 'Ctrl'}</span>
-          <span className="search-kbd-key">K</span>
-        </kbd>
       )}
     </div>
   );

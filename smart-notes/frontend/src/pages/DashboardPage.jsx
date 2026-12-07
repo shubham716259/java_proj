@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { getNotes, getRecentNotes, togglePin, deleteNote } from '../api';
-import SearchBar from '../components/SearchBar';
 import NoteList from '../components/NoteList';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Toast from '../components/Toast';
 
 export default function DashboardPage({ syncRevision = 0, onDataChange }) {
-  const navigate = useNavigate();
   const [pinnedNotes, setPinnedNotes] = useState([]);
   const [recentNotes, setRecentNotes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -37,12 +35,6 @@ export default function DashboardPage({ syncRevision = 0, onDataChange }) {
   useEffect(() => {
     loadDashboardData();
   }, [loadDashboardData, syncRevision]);
-
-  const handleSearch = (term) => {
-    if (term.trim()) {
-      navigate(`/notes?q=${encodeURIComponent(term.trim())}`);
-    }
-  };
 
   const handleTogglePin = async (id, version) => {
     try {
@@ -82,10 +74,6 @@ export default function DashboardPage({ syncRevision = 0, onDataChange }) {
           </svg>
           <span>New note</span>
         </Link>
-      </div>
-
-      <div style={{ marginBottom: '28px' }}>
-        <SearchBar onChange={handleSearch} placeholder="Search across all notes..." />
       </div>
 
       <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage(null)} />

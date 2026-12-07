@@ -10,7 +10,7 @@ export default function ThemeToggle() {
       localStorage.getItem('theme') ||
       document.documentElement.getAttribute('data-theme') ||
       document.documentElement.dataset.theme ||
-      'light'
+      'dark'
     );
   });
 

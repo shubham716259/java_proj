@@ -1,16 +1,15 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   BrowserRouter as Router,
   Routes,
   Route,
   Link,
   Navigate,
-  useNavigate,
-  useLocation,
 } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Logo from './components/Logo';
 import ThemeToggle from './components/ThemeToggle';
+import CommandPalette from './components/CommandPalette';
 import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
 import NotesPage from './pages/NotesPage';
@@ -31,31 +30,26 @@ function AppShell({
   capabilities,
   onLogout,
 }) {
-  const navigate = useNavigate();
-  const location = useLocation();
   const [folders, setFolders] = useState([]);
   const [tags, setTags] = useState([]);
+  const [workspaceNotes, setWorkspaceNotes] = useState([]);
   const [totalNotes, setTotalNotes] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [topSearch, setTopSearch] = useState('');
+  const [commandOpen, setCommandOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [syncRevision, setSyncRevision] = useState(0);
-  const topSearchRef = useRef(null);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    setTopSearch(params.get('q') || '');
-  }, [location.search, location.pathname]);
 
   const refreshWorkspace = useCallback(async (triggerPageRefresh = false) => {
     setSyncing(true);
     try {
       const data = await syncWorkspace(null);
+      const syncedNotes = data.notes || [];
       setFolders(data.folders || []);
       setTags(data.tags || []);
-      setTotalNotes((data.notes || []).length);
+      setWorkspaceNotes(syncedNotes);
+      setTotalNotes(syncedNotes.length);
       setLastSyncedAt(data.serverTime || new Date().toISOString());
       if (triggerPageRefresh) {
         setSyncRevision((r) => r + 1);
@@ -80,38 +74,24 @@ function AppShell({
     return () => window.removeEventListener('focus', handleFocus);
   }, [refreshWorkspace]);
 
-  // Global Ctrl+K / ⌘K / / shortcut to focus topbar search
+  // Global Ctrl+K / ⌘K (or / when not typing) opens centered Command Palette
   useEffect(() => {
     const handleKeyDown = (e) => {
+      const isCmdK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
       const activeTag = document.activeElement?.tagName;
       const isEditing = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || document.activeElement?.isContentEditable;
-      if ((e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) && !isEditing) {
+      if (isCmdK) {
         e.preventDefault();
-        topSearchRef.current?.focus();
-        topSearchRef.current?.select();
+        setCommandOpen((prev) => !prev);
+      } else if (e.key === '/' && !isEditing) {
+        e.preventDefault();
+        setCommandOpen(true);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
-
-  const handleTopSearchSubmit = (e) => {
-    e.preventDefault();
-    if (topSearch.trim()) {
-      navigate(`/notes?q=${encodeURIComponent(topSearch.trim())}`);
-    } else {
-      navigate('/notes');
-    }
-  };
-
-  const handleClearTopSearch = () => {
-    setTopSearch('');
-    topSearchRef.current?.focus();
-    if (location.pathname === '/notes') {
-      navigate('/notes');
-    }
-  };
 
   const syncLabel = syncing
     ? 'Syncing...'
@@ -162,56 +142,38 @@ function AppShell({
             </div>
           </div>
 
-          <form className="topbar-search-form" onSubmit={handleTopSearchSubmit}>
-            <svg
-              className="topbar-search-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <input
-              ref={topSearchRef}
-              type="text"
-              className="topbar-search-input"
-              placeholder={`Search notes... (${isMac ? '⌘K' : 'Ctrl+K'})`}
-              value={topSearch}
-              onChange={(e) => setTopSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  handleClearTopSearch();
-                }
-              }}
-              aria-label="Search notes"
-            />
-            {topSearch ? (
-              <button
-                type="button"
-                className="topbar-search-clear-btn"
-                onClick={handleClearTopSearch}
-                title="Clear search (Esc)"
-                aria-label="Clear search"
+          <button
+            type="button"
+            className="command-bar-trigger"
+            onClick={() => setCommandOpen(true)}
+            aria-label={`Open command palette (${isMac ? 'Cmd+K' : 'Ctrl+K'})`}
+            aria-haspopup="dialog"
+          >
+            <span className="command-bar-trigger-left">
+              <svg
+                className="command-bar-trigger-icon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            ) : (
-              <kbd className="topbar-search-kbd" title={`Press ${isMac ? '⌘K' : 'Ctrl+K'} or / to search`}>
-                <span>{isMac ? '⌘' : 'Ctrl'}</span>
-                <span>K</span>
-              </kbd>
-            )}
-          </form>
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <span className="command-bar-trigger-text">
+                Search notes, folders, commands...
+              </span>
+            </span>
+            <kbd className="topbar-search-kbd" title={`Press ${isMac ? '⌘K' : 'Ctrl+K'} or /`}>
+              <span>{isMac ? '⌘' : 'Ctrl'}</span>
+              <span>K</span>
+            </kbd>
+          </button>
 
           <div className="topbar-right">
             <button
@@ -263,6 +225,15 @@ function AppShell({
           </Routes>
         </main>
       </div>
+
+      <CommandPalette
+        isOpen={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        notes={workspaceNotes}
+        folders={folders}
+        tags={tags}
+        onSync={() => refreshWorkspace(true)}
+      />
     </div>
   );
 }
