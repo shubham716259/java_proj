@@ -127,8 +127,11 @@ public class S3AttachmentStorage implements AttachmentStorage {
         String amzDate = AMZ_DATE_FMT.format(now);
         String dateStamp = DATE_STAMP_FMT.format(now);
 
-        String canonicalUri = "/" + encodePathSegment(bucket) + "/" + encodeKeyPath(storageKey);
-        URI targetUri = URI.create(endpoint + canonicalUri);
+        String objectPath = "/" + encodePathSegment(bucket) + "/" + encodeKeyPath(storageKey);
+        URI targetUri = URI.create(endpoint + objectPath);
+        String canonicalUri = (targetUri.getRawPath() != null && !targetUri.getRawPath().isEmpty())
+                ? targetUri.getRawPath()
+                : "/";
         String hostHeader = targetUri.getHost() + (targetUri.getPort() > 0 ? ":" + targetUri.getPort() : "");
 
         String payloadHash = sha256Hex(payload);
