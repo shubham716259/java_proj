@@ -15,6 +15,7 @@ export default function AttachmentsSection({
   const fileInputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [localError, setLocalError] = useState(null);
 
   const storageEnabled = capabilities.attachmentStorageEnabled !== false;
   const maxBytes = capabilities.maxAttachmentBytes || 10 * 1024 * 1024;
@@ -22,11 +23,12 @@ export default function AttachmentsSection({
   const handleFileSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setLocalError(null);
 
     if (file.size > maxBytes) {
-      if (onError) {
-        onError(`File is too large (${formatFileSize(file.size)}). Maximum allowed is ${formatFileSize(maxBytes)}.`);
-      }
+      const msg = `File is too large (${formatFileSize(file.size)}). Maximum allowed is ${formatFileSize(maxBytes)}.`;
+      setLocalError(msg);
+      if (onError) onError(msg);
       e.target.value = '';
       return;
     }
@@ -36,7 +38,9 @@ export default function AttachmentsSection({
       await uploadAttachment(noteId, file);
       if (onAttachmentsChanged) onAttachmentsChanged();
     } catch (err) {
-      if (onError) onError(err.message || 'Failed to upload attachment.');
+      const msg = err.message || 'Failed to upload attachment.';
+      setLocalError(msg);
+      if (onError) onError(msg);
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -45,11 +49,14 @@ export default function AttachmentsSection({
 
   const handleDelete = async (attachmentId) => {
     setDeletingId(attachmentId);
+    setLocalError(null);
     try {
       await deleteAttachment(attachmentId);
       if (onAttachmentsChanged) onAttachmentsChanged();
     } catch (err) {
-      if (onError) onError(err.message || 'Failed to delete attachment.');
+      const msg = err.message || 'Failed to delete attachment.';
+      setLocalError(msg);
+      if (onError) onError(msg);
     } finally {
       setDeletingId(null);
     }
@@ -94,6 +101,20 @@ export default function AttachmentsSection({
       {!storageEnabled && (
         <div className="capability-notice">
           Persistent attachment storage is not configured on the server (set S3 env vars or a mounted persistent disk). Other note features remain available.
+        </div>
+      )}
+
+      {localError && (
+        <div className="alert alert-error" role="alert" style={{ marginBottom: '12px' }}>
+          <span>{localError}</span>
+          <button
+            type="button"
+            className="btn-text alert-close-btn"
+            onClick={() => setLocalError(null)}
+            aria-label="Dismiss attachment error"
+          >
+            &times;
+          </button>
         </div>
       )}
 

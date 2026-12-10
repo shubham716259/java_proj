@@ -67,7 +67,9 @@ public class S3AttachmentStorage implements AttachmentStorage {
             HttpRequest request = buildSignedRequest("PUT", storageKey, content, contentType);
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IOException("S3 upload failed with status " + response.statusCode());
+                String detail = summarizeS3Error(response.body());
+                System.err.println("S3 PUT error HTTP " + response.statusCode() + " for key " + storageKey + ": " + response.body());
+                throw new IOException("S3 upload failed (HTTP " + response.statusCode() + ")" + (detail.isEmpty() ? "" : ": " + detail));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -110,7 +112,9 @@ public class S3AttachmentStorage implements AttachmentStorage {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 204 && (response.statusCode() < 200 || response.statusCode() >= 300)
                     && response.statusCode() != 404) {
-                throw new IOException("S3 delete failed with status " + response.statusCode());
+                String detail = summarizeS3Error(response.body());
+                System.err.println("S3 DELETE error HTTP " + response.statusCode() + " for key " + storageKey + ": " + response.body());
+                throw new IOException("S3 delete failed (HTTP " + response.statusCode() + ")" + (detail.isEmpty() ? "" : ": " + detail));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -239,6 +243,28 @@ public class S3AttachmentStorage implements AttachmentStorage {
 
     private static String encodePathSegment(String s) {
         return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private static String summarizeS3Error(String body) {
+        if (body == null || body.trim().isEmpty()) return "";
+        String code = extractXmlTag(body, "Code");
+        String msg = extractXmlTag(body, "Message");
+        if (!code.isEmpty() && !msg.isEmpty()) return code + " - " + msg;
+        if (!msg.isEmpty()) return msg;
+        if (!code.isEmpty()) return code;
+        String trimmed = body.trim().replaceAll("\\s+", " ");
+        return trimmed.length() > 160 ? trimmed.substring(0, 160) + "..." : trimmed;
+    }
+
+    private static String extractXmlTag(String xml, String tag) {
+        String open = "<" + tag + ">";
+        String close = "</" + tag + ">";
+        int s = xml.indexOf(open);
+        int e = xml.indexOf(close);
+        if (s >= 0 && e > s + open.length()) {
+            return xml.substring(s + open.length(), e).trim();
+        }
+        return "";
     }
 
     private static boolean isBlank(String s) {

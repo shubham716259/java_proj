@@ -179,7 +179,13 @@ public class AttachmentHandler extends BaseHandler {
         }
 
         String storageKey = "users/" + userId + "/notes/" + noteId + "/" + UUID.randomUUID() + ext;
-        storage.put(storageKey, file.data, canonicalContentType);
+        try {
+            storage.put(storageKey, file.data, canonicalContentType);
+        } catch (IOException e) {
+            System.err.println("Attachment upload storage.put failed: " + e.getMessage());
+            sendError(exchange, 502, e.getMessage() != null ? e.getMessage() : "Attachment storage upload failed.");
+            return;
+        }
 
         Attachment att = new Attachment();
         att.setNoteId(noteId);
@@ -389,20 +395,25 @@ public class AttachmentHandler extends BaseHandler {
         }
         switch (ext) {
             case ".png":
-                return (data[0] & 0xFF) == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G';
             case ".jpg":
             case ".jpeg":
-                return (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF;
             case ".gif":
-                return data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8';
+            case ".webp":
+                return isAnySupportedRasterImage(data);
             case ".pdf":
                 return data[0] == '%' && data[1] == 'P' && data[2] == 'D' && data[3] == 'F';
-            case ".webp":
-                return data.length >= 12 && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
-                        && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P';
             default:
                 return true;
         }
+    }
+
+    private boolean isAnySupportedRasterImage(byte[] data) {
+        boolean isPng = (data[0] & 0xFF) == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G';
+        boolean isJpg = (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF;
+        boolean isGif = data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8';
+        boolean isWebp = data.length >= 12 && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+                && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P';
+        return isPng || isJpg || isGif || isWebp;
     }
 
     private long resolveMaxBytes() {
