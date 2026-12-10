@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { formatDateShort } from '../utils/htmlSanitizer';
+import { noteCardVariants, CARD_EASE } from '../utils/motion';
 
 /**
  * Card component for displaying a note summary with hover-revealed top-right action menu.
@@ -42,7 +44,12 @@ export default function NoteCard({ note, onTogglePin, onDeleteClick }) {
   }, [menuOpen]);
 
   return (
-    <article className={`note-card ${note.isPinned ? 'is-pinned' : ''} ${menuOpen ? 'menu-open' : ''}`}>
+    <motion.article
+      className={`note-card ${note.isPinned ? 'is-pinned' : ''} ${menuOpen ? 'menu-open' : ''}`}
+      variants={noteCardVariants}
+      whileHover={menuOpen ? undefined : { y: -3, transition: { duration: 0.16, ease: CARD_EASE } }}
+      whileTap={menuOpen ? undefined : { scale: 0.99, transition: { duration: 0.1, ease: CARD_EASE } }}
+    >
       <div className="note-card-top">
         <div className="note-card-title-wrap">
           {note.isPinned && (
@@ -167,6 +174,6 @@ export default function NoteCard({ note, onTogglePin, onDeleteClick }) {
 
         <span className="note-card-date">{dateStr}</span>
       </div>
-    </article>
+    </motion.article>
   );
 }

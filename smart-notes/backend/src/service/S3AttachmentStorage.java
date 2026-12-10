@@ -39,10 +39,11 @@ public class S3AttachmentStorage implements AttachmentStorage {
     public S3AttachmentStorage(String endpoint, String region, String bucket,
                                String accessKey, String secretKey) {
         this.endpoint = normalizeEndpoint(endpoint);
-        this.region = (region != null && !region.isEmpty()) ? region : "us-east-1";
-        this.bucket = bucket;
-        this.accessKey = accessKey;
-        this.secretKey = secretKey;
+        String cleanRegion = trimOrEmpty(region);
+        this.region = !cleanRegion.isEmpty() ? cleanRegion : "us-east-1";
+        this.bucket = trimOrEmpty(bucket);
+        this.accessKey = trimOrEmpty(accessKey);
+        this.secretKey = trimOrEmpty(secretKey);
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
@@ -265,6 +266,10 @@ public class S3AttachmentStorage implements AttachmentStorage {
             return xml.substring(s + open.length(), e).trim();
         }
         return "";
+    }
+
+    private static String trimOrEmpty(String s) {
+        return s == null ? "" : s.trim();
     }
 
     private static boolean isBlank(String s) {

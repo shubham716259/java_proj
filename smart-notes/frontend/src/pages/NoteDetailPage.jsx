@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { getNoteById, togglePin, deleteNote, summarizeNote } from '../api';
 import NoteCard from '../components/NoteCard';
 import AttachmentsSection from '../components/AttachmentsSection';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Toast from '../components/Toast';
 import { formatDateTime, sanitizeHtmlForRender } from '../utils/htmlSanitizer';
+import { noteListVariants } from '../utils/motion';
 
 export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, onDataChange }) {
   const { id } = useParams();
@@ -20,16 +22,20 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
   const [toastMessage, setToastMessage] = useState(null);
   const [toastType, setToastType] = useState('error');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const loadedIdRef = useRef(null);
 
   const showToast = (msg, type = 'error') => {
     setToastMessage(msg);
     setToastType(type);
   };
 
-  const loadNoteDetail = useCallback(async () => {
-    setLoading(true);
+  const loadNoteDetail = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const data = await getNoteById(id);
+      loadedIdRef.current = id;
       setNote(data.note);
       setKeywords(data.keywords || []);
       if (data.relatedMatches && data.relatedMatches.length > 0) {
@@ -40,13 +46,16 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
     } catch (err) {
       showToast('Error loading note: ' + err.message, 'error');
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [id]);
 
   useEffect(() => {
-    loadNoteDetail();
-  }, [loadNoteDetail, syncRevision]);
+    const isSameNote = loadedIdRef.current === id;
+    loadNoteDetail(isSameNote);
+  }, [id, loadNoteDetail, syncRevision]);
 
   const handleTogglePin = async () => {
     if (!note) return;
@@ -84,7 +93,7 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
       }
       showToast('Summary generated and saved.', 'success');
     } catch (err) {
-      setSummaryNotice(err.message || 'Could not generate AI summary right now.');
+      setSummaryNotice(err.message || 'Could not generate summary right now.');
     } finally {
       setSummarizing(false);
     }
@@ -177,7 +186,7 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
         {(note.aiSummary || summaryNotice) && (
           <div className="ai-summary-card">
             <div className="ai-summary-header">
-              <span className="ai-summary-badge">AI Summary</span>
+              <span className="ai-summary-badge">Summary</span>
               {note.aiSummaryUpdatedAt && (
                 <span className="ai-summary-time">
                   Generated {formatDateTime(note.aiSummaryUpdatedAt)}
@@ -210,7 +219,7 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
           attachments={note.attachments || []}
           capabilities={capabilities}
           onAttachmentsChanged={() => {
-            loadNoteDetail();
+            loadNoteDetail(true);
             if (onDataChange) onDataChange();
           }}
           onError={(msg) => showToast(msg, 'error')}
@@ -244,7 +253,13 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
               <div className="suggestions-heading" style={{ marginTop: '20px' }}>
                 Related Notes
               </div>
-              <div className="note-list">
+              <motion.div
+                key={`related-${id}`}
+                className="note-list"
+                variants={noteListVariants}
+                initial="hidden"
+                animate="visible"
+              >
                 {relatedMatches.map((match) => (
                   <div key={match.note.id} className="related-match-wrap">
                     <NoteCard note={match.note} />
@@ -255,7 +270,7 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
                     )}
                   </div>
                 ))}
-              </div>
+              </motion.div>
             </div>
           )}
         </div>

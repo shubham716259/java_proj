@@ -202,6 +202,7 @@ export default function NotesPage({ syncRevision = 0, onDataChange }) {
       <NoteList
         notes={notes}
         loading={loading}
+        motionKey={`notes-${q}-${folderId}-${tag}-${sort}-${order}`}
         emptyMessage={hasActiveFilters ? 'Nothing matches your filter or search.' : 'No notes found. Create your first note!'}
         showCreateAction={!hasActiveFilters}
         onTogglePin={handleTogglePin}

@@ -88,6 +88,7 @@ export default function DashboardPage({ syncRevision = 0, onDataChange }) {
         <NoteList
           notes={pinnedNotes}
           loading={loading}
+          motionKey="dashboard-pinned"
           emptyMessage="No pinned notes yet. Pin important notes to keep them here."
           onTogglePin={handleTogglePin}
           onDeleteClick={(note) => setDeleteTarget(note)}
@@ -104,6 +105,7 @@ export default function DashboardPage({ syncRevision = 0, onDataChange }) {
         <NoteList
           notes={recentNotes}
           loading={loading}
+          motionKey="dashboard-recent"
           emptyMessage="Nothing here yet. Click 'New note' to start taking notes."
           showCreateAction={true}
           onTogglePin={handleTogglePin}

@@ -1,6 +1,8 @@
 import React from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import Logo from './Logo';
+import { SIDEBAR_SPRING } from '../utils/motion';
 
 /**
  * Sidebar navigation displaying brand, primary links, folders, tags, and signed-in user.
@@ -19,9 +21,32 @@ export default function Sidebar({
   const activeFolderId = searchParams.get('folderId');
   const activeTagId = searchParams.get('tag');
 
+  const isDashboardActive = location.pathname === '/';
+  const isAllNotesActive = location.pathname === '/notes' && !activeFolderId && !activeTagId;
+  const isNewNoteActive = location.pathname === '/notes/new';
+  const isFoldersNavActive = location.pathname === '/folders';
+
   const handleNavClick = () => {
     if (onClose) onClose();
   };
+
+  const renderActiveIndicator = (isActive) =>
+    isActive ? (
+      <>
+        <motion.span
+          layoutId="sidebarActivePill"
+          className="sidebar-active-pill"
+          transition={SIDEBAR_SPRING}
+          aria-hidden="true"
+        />
+        <motion.span
+          layoutId="sidebarActiveBar"
+          className="sidebar-active-bar"
+          transition={SIDEBAR_SPRING}
+          aria-hidden="true"
+        />
+      </>
+    ) : null;
 
   const initial = user?.username ? user.username.charAt(0).toUpperCase() : 'U';
 
@@ -43,8 +68,9 @@ export default function Sidebar({
             to="/"
             end
             onClick={handleNavClick}
-            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            className={`nav-item ${isDashboardActive ? 'active' : ''}`}
           >
+            {renderActiveIndicator(isDashboardActive)}
             <div className="nav-item-content">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon">
                 <rect x="3" y="3" width="7" height="9" rx="1" />
@@ -59,10 +85,11 @@ export default function Sidebar({
         <li>
           <NavLink
             to="/notes"
-            end={location.pathname === '/notes' && !location.search}
+            end
             onClick={handleNavClick}
-            className={({ isActive }) => `nav-item ${isActive && !activeFolderId && !activeTagId ? 'active' : ''}`}
+            className={`nav-item ${isAllNotesActive ? 'active' : ''}`}
           >
+            {renderActiveIndicator(isAllNotesActive)}
             <div className="nav-item-content">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -80,8 +107,9 @@ export default function Sidebar({
           <NavLink
             to="/notes/new"
             onClick={handleNavClick}
-            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            className={`nav-item ${isNewNoteActive ? 'active' : ''}`}
           >
+            {renderActiveIndicator(isNewNoteActive)}
             <div className="nav-item-content">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon">
                 <path d="M12 20h9" />
@@ -95,8 +123,9 @@ export default function Sidebar({
           <NavLink
             to="/folders"
             onClick={handleNavClick}
-            className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            className={`nav-item ${isFoldersNavActive ? 'active' : ''}`}
           >
+            {renderActiveIndicator(isFoldersNavActive)}
             <div className="nav-item-content">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon">
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
@@ -125,6 +154,7 @@ export default function Sidebar({
                   onClick={handleNavClick}
                   className={`nav-item ${isFolderActive ? 'active' : ''}`}
                 >
+                  {renderActiveIndicator(isFolderActive)}
                   <div className="nav-item-content">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="nav-item-icon" style={{ opacity: 0.7 }}>
                       <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { MotionConfig } from 'framer-motion';
 import {
   BrowserRouter as Router,
   Routes,
@@ -39,6 +40,7 @@ function AppShell({
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [syncRevision, setSyncRevision] = useState(0);
+  const lastFocusSyncRef = useRef(0);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 
   const refreshWorkspace = useCallback(async (triggerPageRefresh = false) => {
@@ -65,9 +67,12 @@ function AppShell({
     refreshWorkspace(false);
   }, [refreshWorkspace]);
 
-  // Auto-sync when tab regains focus from another device or window
+  // Auto-sync when tab regains focus from another device or window (throttled & skipped during file picker focus return)
   useEffect(() => {
     const handleFocus = () => {
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current < 5000) return;
+      lastFocusSyncRef.current = now;
       refreshWorkspace(true);
     };
     window.addEventListener('focus', handleFocus);
@@ -308,8 +313,10 @@ function AppRouter() {
 
 export default function App() {
   return (
-    <Router>
-      <AppRouter />
-    </Router>
+    <MotionConfig reducedMotion="user">
+      <Router>
+        <AppRouter />
+      </Router>
+    </MotionConfig>
   );
 }

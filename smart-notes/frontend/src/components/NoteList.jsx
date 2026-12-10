@@ -1,13 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import NoteCard from './NoteCard';
+import { noteListVariants } from '../utils/motion';
 
 /**
- * Renders a list of NoteCards with loading and empty state messages.
+ * Renders a list of NoteCards with staggered Framer Motion entrance and loading/empty states.
  */
 export default function NoteList({
   notes,
   loading,
+  motionKey = 'default',
   emptyMessage = "No notes found.",
   showCreateAction = false,
   onTogglePin,
@@ -67,7 +70,13 @@ export default function NoteList({
   }
 
   return (
-    <div className="note-list">
+    <motion.div
+      key={motionKey}
+      className="note-list"
+      variants={noteListVariants}
+      initial="hidden"
+      animate="visible"
+    >
       {notes.map((note) => (
         <NoteCard
           key={note.id}
@@ -76,6 +85,6 @@ export default function NoteList({
           onDeleteClick={onDeleteClick}
         />
       ))}
-    </div>
+    </motion.div>
   );
 }
