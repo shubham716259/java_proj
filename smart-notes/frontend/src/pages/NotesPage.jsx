@@ -52,7 +52,7 @@ export default function NotesPage({ syncRevision = 0, onDataChange }) {
       setNotes(res.notes || []);
       setRelatedSearches(res.relatedSearches || []);
     } catch (err) {
-      showToast('Error loading notes: ' + err.message, 'error');
+      showToast('Unable to load your notes. Refresh the page to try again. Details: ' + err.message, 'error');
     } finally {
       setLoading(false);
     }
