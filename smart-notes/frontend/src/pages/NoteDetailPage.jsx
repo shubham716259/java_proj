@@ -7,7 +7,7 @@ import AttachmentsSection from '../components/AttachmentsSection';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Toast from '../components/Toast';
 import { formatDateTime, sanitizeHtmlForRender } from '../utils/htmlSanitizer';
-import { noteListVariants } from '../utils/motion';
+import { noteListVariants, chipListVariants, chipVariants, CARD_EASE } from '../utils/motion';
 
 export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, onDataChange }) {
   const { id } = useParams();
@@ -126,7 +126,7 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
   const safeHtml = isRichHtml ? sanitizeHtmlForRender(note.contentHtml) : '';
 
   return (
-    <div>
+    <div className="note-detail-shell">
       {/* Top action bar */}
       <div className="detail-action-bar">
         <Link to="/notes" className="btn btn-sm">
@@ -165,8 +165,20 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
         <h1 className="note-view-title">{note.title}</h1>
 
         <div className="note-view-meta">
+          {note.isPinned && (
+            <span className="pin-badge">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="12" y1="17" x2="12" y2="22" />
+                <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+              </svg>
+              Pinned
+            </span>
+          )}
+
           {note.folder && (
-            <span className="folder-badge">{note.folder.name}</span>
+            <Link to={`/notes?folderId=${note.folder.id}`} className="folder-badge" style={{ textDecoration: 'none' }}>
+              {note.folder.name}
+            </Link>
           )}
 
           {note.tags && note.tags.length > 0 && (
@@ -235,17 +247,30 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
               No distinctive keywords extracted.
             </div>
           ) : (
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '24px' }}>
+            <motion.div
+              key={`keywords-${id}`}
+              variants={chipListVariants}
+              initial="hidden"
+              animate="visible"
+              style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '24px' }}
+            >
               {keywords.map((kw) => (
-                <Link
+                <motion.span
                   key={kw}
-                  to={`/notes?q=${encodeURIComponent(kw)}`}
-                  className="tag-chip"
+                  variants={chipVariants}
+                  whileHover={{ y: -2, scale: 1.03, transition: { duration: 0.14, ease: CARD_EASE } }}
+                  whileTap={{ scale: 0.97 }}
+                  style={{ display: 'inline-flex' }}
                 >
-                  {kw}
-                </Link>
+                  <Link
+                    to={`/notes?q=${encodeURIComponent(kw)}`}
+                    className="tag-chip"
+                  >
+                    {kw}
+                  </Link>
+                </motion.span>
               ))}
-            </div>
+            </motion.div>
           )}
 
           {relatedMatches.length > 0 && (

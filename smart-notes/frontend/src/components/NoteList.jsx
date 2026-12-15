@@ -11,6 +11,9 @@ export default function NoteList({
   notes,
   loading,
   motionKey = 'default',
+  viewMode = 'grid',
+  selectedNoteId = null,
+  onSelectNote,
   emptyMessage = "No notes found.",
   showCreateAction = false,
   onTogglePin,
@@ -72,7 +75,7 @@ export default function NoteList({
   return (
     <motion.div
       key={motionKey}
-      className="note-list"
+      className={`note-list ${viewMode === 'list' ? 'view-list' : ''}`}
       variants={noteListVariants}
       initial="hidden"
       animate="visible"
@@ -81,6 +84,8 @@ export default function NoteList({
         <NoteCard
           key={note.id}
           note={note}
+          isSelected={selectedNoteId === note.id}
+          onSelect={onSelectNote}
           onTogglePin={onTogglePin}
           onDeleteClick={onDeleteClick}
         />

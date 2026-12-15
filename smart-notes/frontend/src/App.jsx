@@ -1,16 +1,18 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { MotionConfig } from 'framer-motion';
+import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import {
   BrowserRouter as Router,
   Routes,
   Route,
   Link,
   Navigate,
+  useLocation,
 } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Logo from './components/Logo';
 import ThemeToggle from './components/ThemeToggle';
 import CommandPalette from './components/CommandPalette';
+import { pageVariants, overlayMotion } from './utils/motion';
 import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
 import NotesPage from './pages/NotesPage';
@@ -31,10 +33,12 @@ function AppShell({
   capabilities,
   onLogout,
 }) {
+  const location = useLocation();
   const [folders, setFolders] = useState([]);
   const [tags, setTags] = useState([]);
   const [workspaceNotes, setWorkspaceNotes] = useState([]);
   const [totalNotes, setTotalNotes] = useState(0);
+  const [pinnedCount, setPinnedCount] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -52,6 +56,7 @@ function AppShell({
       setTags(data.tags || []);
       setWorkspaceNotes(syncedNotes);
       setTotalNotes(syncedNotes.length);
+      setPinnedCount(syncedNotes.filter((n) => n.isPinned).length);
       setLastSyncedAt(data.serverTime || new Date().toISOString());
       if (triggerPageRefresh) {
         setSyncRevision((r) => r + 1);
@@ -98,6 +103,16 @@ function AppShell({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Close mobile sidebar drawer on Escape
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onEsc = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [mobileMenuOpen]);
+
   const syncLabel = syncing
     ? 'Syncing...'
     : lastSyncedAt
@@ -106,11 +121,24 @@ function AppShell({
 
   return (
     <div className="app-layout">
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            key="sidebar-backdrop"
+            className="sidebar-backdrop"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+            {...overlayMotion}
+          />
+        )}
+      </AnimatePresence>
+
       <Sidebar
         user={user}
         folders={folders}
         tags={tags}
         totalNotes={totalNotes}
+        pinnedCount={pinnedCount}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
         onLogout={onLogout}
@@ -143,7 +171,7 @@ function AppShell({
               <Logo size={26} showText={false} />
             </Link>
             <div className="topbar-title">
-              Personal Knowledge Base
+              My Knowledge Base
             </div>
           </div>
 
@@ -171,7 +199,7 @@ function AppShell({
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
               <span className="command-bar-trigger-text">
-                Search notes, folders, commands...
+                Search notes, folders, tags...
               </span>
             </span>
             <kbd className="topbar-search-kbd" title={`Press ${isMac ? '⌘K' : 'Ctrl+K'} or /`}>
@@ -213,21 +241,41 @@ function AppShell({
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
-              <span>New note</span>
+              <span>New Note</span>
             </Link>
           </div>
         </header>
 
         <main className="content-area">
-          <Routes>
-            <Route path="/" element={<DashboardPage syncRevision={syncRevision} onDataChange={() => refreshWorkspace(false)} />} />
-            <Route path="/notes" element={<NotesPage syncRevision={syncRevision} onDataChange={() => refreshWorkspace(false)} />} />
-            <Route path="/notes/new" element={<NoteFormPage onDataChange={() => refreshWorkspace(false)} />} />
-            <Route path="/notes/:id/edit" element={<NoteFormPage onDataChange={() => refreshWorkspace(false)} />} />
-            <Route path="/notes/:id" element={<NoteDetailPage capabilities={capabilities} syncRevision={syncRevision} onDataChange={() => refreshWorkspace(false)} />} />
-            <Route path="/folders" element={<FoldersPage onDataChange={() => refreshWorkspace(false)} />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={location.pathname}
+              variants={pageVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <Routes location={location}>
+                <Route
+                  path="/"
+                  element={
+                    <DashboardPage
+                      syncRevision={syncRevision}
+                      totalFolders={folders.length}
+                      totalTags={tags.length}
+                      onDataChange={() => refreshWorkspace(false)}
+                    />
+                  }
+                />
+                <Route path="/notes" element={<NotesPage syncRevision={syncRevision} onDataChange={() => refreshWorkspace(false)} />} />
+                <Route path="/notes/new" element={<NoteFormPage onDataChange={() => refreshWorkspace(false)} />} />
+                <Route path="/notes/:id/edit" element={<NoteFormPage onDataChange={() => refreshWorkspace(false)} />} />
+                <Route path="/notes/:id" element={<NoteDetailPage capabilities={capabilities} syncRevision={syncRevision} onDataChange={() => refreshWorkspace(false)} />} />
+                <Route path="/folders" element={<FoldersPage onDataChange={() => refreshWorkspace(false)} />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 

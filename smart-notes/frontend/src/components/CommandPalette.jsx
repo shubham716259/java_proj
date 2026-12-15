@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { overlayMotion, dialogMotion } from '../utils/motion';
 
 /**
  * Centered Linear-inspired Command Palette modal triggered by Ctrl+K / Cmd+K or header search bar.
@@ -88,12 +90,21 @@ export default function CommandPalette({
         action: () => navigate('/notes'),
       },
       {
+        id: 'act-pinned',
+        group: 'Actions',
+        title: 'View pinned notes',
+        subtitle: 'Jump to your pinned notes',
+        kind: 'nav',
+        keywords: 'pinned starred favorites',
+        action: () => navigate('/notes?pinned=true'),
+      },
+      {
         id: 'act-folders',
         group: 'Actions',
-        title: 'Manage folders',
-        subtitle: 'Create or organize folders',
+        title: 'Manage folders & tags',
+        subtitle: 'Create folders or browse tags',
         kind: 'nav',
-        keywords: 'folders manage organize',
+        keywords: 'folders tags manage organize',
         action: () => navigate('/folders'),
       },
       {
@@ -184,8 +195,6 @@ export default function CommandPalette({
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, items, activeIndex, onClose]);
 
-  if (!isOpen) return null;
-
   const renderIcon = (kind) => {
     if (kind === 'folder') {
       return (
@@ -229,91 +238,96 @@ export default function CommandPalette({
   let lastGroup = null;
 
   return (
-    <div
-      className="cmd-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Command palette"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="cmd-dialog">
-        <div className="cmd-input-row">
-          <svg
-            className="cmd-search-icon"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            ref={inputRef}
-            type="text"
-            className="cmd-input"
-            placeholder="Search notes, folders, tags, or commands..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Command palette search"
-          />
-          <kbd className="cmd-esc-hint">ESC</kbd>
-        </div>
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          className="cmd-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Command palette"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+          {...overlayMotion}
+        >
+          <motion.div className="cmd-dialog" {...dialogMotion}>
+            <div className="cmd-input-row">
+              <svg
+                className="cmd-search-icon"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                ref={inputRef}
+                type="text"
+                className="cmd-input"
+                placeholder="Search notes, folders, tags, or commands..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Command palette search"
+              />
+              <kbd className="cmd-esc-hint">ESC</kbd>
+            </div>
 
-        <div className="cmd-list" role="listbox">
-          {items.length === 0 ? (
-            <div className="cmd-empty">No matching notes or commands found.</div>
-          ) : (
-            items.map((item, idx) => {
-              const showGroup = item.group !== lastGroup;
-              lastGroup = item.group;
-              return (
-                <React.Fragment key={item.id}>
-                  {showGroup && <div className="cmd-group-label">{item.group}</div>}
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={idx === activeIndex}
-                    className={`cmd-item ${idx === activeIndex ? 'active' : ''}`}
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => {
-                      item.action();
-                      onClose();
-                    }}
-                  >
-                    <div className="cmd-item-left">
-                      <span className="cmd-item-icon" aria-hidden="true">
-                        {renderIcon(item.kind)}
-                      </span>
-                      <div className="cmd-item-text">
-                        <span className="cmd-item-title">{item.title}</span>
-                        {item.subtitle && <span className="cmd-item-sub">{item.subtitle}</span>}
-                      </div>
-                    </div>
-                    {item.badge && <span className="cmd-item-badge">{item.badge}</span>}
-                  </button>
-                </React.Fragment>
-              );
-            })
-          )}
-        </div>
+            <div className="cmd-list" role="listbox">
+              {items.length === 0 ? (
+                <div className="cmd-empty">No matching notes or commands found.</div>
+              ) : (
+                items.map((item, idx) => {
+                  const showGroup = item.group !== lastGroup;
+                  lastGroup = item.group;
+                  return (
+                    <React.Fragment key={item.id}>
+                      {showGroup && <div className="cmd-group-label">{item.group}</div>}
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={idx === activeIndex}
+                        className={`cmd-item ${idx === activeIndex ? 'active' : ''}`}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => {
+                          item.action();
+                          onClose();
+                        }}
+                      >
+                        <div className="cmd-item-left">
+                          <span className="cmd-item-icon" aria-hidden="true">
+                            {renderIcon(item.kind)}
+                          </span>
+                          <div className="cmd-item-text">
+                            <span className="cmd-item-title">{item.title}</span>
+                            {item.subtitle && <span className="cmd-item-sub">{item.subtitle}</span>}
+                          </div>
+                        </div>
+                        {item.badge && <span className="cmd-item-badge">{item.badge}</span>}
+                      </button>
+                    </React.Fragment>
+                  );
+                })
+              )}
+            </div>
 
-        <div className="cmd-footer">
-          <div className="cmd-footer-hints">
-            <span className="cmd-footer-hint"><kbd>↑↓</kbd> navigate</span>
-            <span className="cmd-footer-hint"><kbd>↵</kbd> open</span>
-            <span className="cmd-footer-hint"><kbd>Esc</kbd> close</span>
-          </div>
-          <span>{notes.length} note(s)</span>
-        </div>
-      </div>
-    </div>
+            <div className="cmd-footer">
+              <div className="cmd-footer-hints">
+                <span className="cmd-footer-hint"><kbd>↑↓</kbd> navigate</span>
+                <span className="cmd-footer-hint"><kbd>↵</kbd> open</span>
+                <span className="cmd-footer-hint"><kbd>Esc</kbd> close</span>
+              </div>
+              <span>{notes.length} note(s)</span>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
