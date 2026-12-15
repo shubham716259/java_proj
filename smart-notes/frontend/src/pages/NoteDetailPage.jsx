@@ -138,6 +138,7 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
             className="btn btn-sm"
             onClick={handleSummarize}
             disabled={summarizing}
+            aria-busy={summarizing}
             title={capabilities.aiSummaryEnabled ? 'Summarize note text and attached formula sheets/files' : 'AI provider status checked on server'}
           >
             {summarizing ? 'Summarizing...' : note.aiSummary ? 'Refresh summary' : 'Summarize'}
@@ -195,18 +196,28 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
         </div>
 
         {/* Optional AI Summary Card */}
-        {(note.aiSummary || summaryNotice) && (
-          <div className="ai-summary-card">
+        {(summarizing || note.aiSummary || summaryNotice) && (
+          <div className="ai-summary-card" aria-live="polite">
             <div className="ai-summary-header">
               <span className="ai-summary-badge">Summary</span>
-              {note.aiSummaryUpdatedAt && (
+              {!summarizing && note.aiSummaryUpdatedAt && (
                 <span className="ai-summary-time">
                   Generated {formatDateTime(note.aiSummaryUpdatedAt)}
                 </span>
               )}
             </div>
-            {summaryNotice ? (
-              <p className="ai-summary-notice">{summaryNotice}</p>
+            {summarizing ? (
+              <div className="ai-summary-loading" role="status">
+                <svg className="loading-spinner-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                </svg>
+                <div>
+                  <strong>Creating your summary</strong>
+                  <p>Analyzing the note and any attached files. This may take a moment.</p>
+                </div>
+              </div>
+            ) : summaryNotice ? (
+              <p className="ai-summary-notice" role="alert">{summaryNotice}</p>
             ) : (
               <div className="ai-summary-body">{note.aiSummary}</div>
             )}
