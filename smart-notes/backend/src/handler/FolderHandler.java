@@ -113,8 +113,17 @@ public class FolderHandler extends BaseHandler {
             return;
         }
 
-        String name = json.has("name") && !json.get("name").isJsonNull()
-                ? json.get("name").getAsString().trim() : "";
+        if (!json.has("name") || json.get("name").isJsonNull()) {
+            sendError(exchange, 400, "Folder name is required.");
+            return;
+        }
+        if (!json.get("name").isJsonPrimitive()
+                || !json.get("name").getAsJsonPrimitive().isString()) {
+            sendError(exchange, 400, "Folder name must be a string.");
+            return;
+        }
+
+        String name = json.get("name").getAsString().trim();
         if (name.isEmpty()) {
             sendError(exchange, 400, "Folder name is required.");
             return;
