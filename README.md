@@ -42,6 +42,152 @@ React page -> fetch /api endpoint -> Java HttpHandler -> DAO -> JDBC -> MySQL/Ti
 
 Successful and error responses use JSON. The frontend includes HTTP-only session credentials and sends the CSRF token for write requests when one is available.
 
+## API Reference
+
+The local API base URL is `http://localhost:8080/api`. In Vite development mode, use the same paths relative to the frontend origin (for example, `/api/notes`); Vite proxies them to the Java server.
+
+### Authentication and response conventions
+
+`/api/health` and `/api/capabilities` are public. Signup and login are public; `/api/auth/me` and the notes, folders, tags, sync, and attachment endpoints require an authenticated user. Signup and login set an HTTP-only `sn_session` cookie and include a `csrfToken` in the JSON response. Cookie-authenticated `POST`, `PUT`, `PATCH`, and `DELETE` requests must send that value in the `X-CSRF-Token` header. The frontend API client includes credentials and handles this token. The backend also accepts bearer authentication; signup or login with `"clientType": "mobile"` additionally returns a bearer `token`.
+
+Unless noted otherwise, request and response bodies use JSON. Errors have this shape:
+
+```json
+{
+  "error": "Explanation of the error",
+  "status": 400
+}
+```
+
+Version conflicts also include `"code": "VERSION_CONFLICT"` and a `"latestNote"` object. Timestamps in JSON are ISO-8601 UTC strings. CORS preflight `OPTIONS` requests are handled automatically and return `204`.
+
+### Health and sync
+
+| Method and path | Purpose and response |
+|---|---|
+| `GET /api/health` | Public capability/status response; it does not check database connectivity. |
+| `GET /api/capabilities` | Public capability summary; same response as `/api/health`. |
+| `GET /api/sync?since=<timestamp>` | Authenticated workspace sync. `since` may be an ISO-8601 timestamp or epoch milliseconds; omit it for a full sync. |
+
+Both health paths return a JSON object like:
+
+```json
+{
+  "status": "ok",
+  "aiSummaryEnabled": false,
+  "attachmentStorageEnabled": true,
+  "attachmentProvider": "local",
+  "maxAttachmentBytes": 10485760
+}
+```
+
+The capability booleans and attachment provider vary with the running configuration.
+
+The sync response contains the changed notes, all of the user's folders and tags, the server timestamp, and whether the request was incremental:
+
+```json
+{
+  "serverTime": "2026-01-15T12:00:00Z",
+  "notes": [],
+  "folders": [],
+  "tags": [],
+  "incremental": true
+}
+```
+
+### Authentication
+
+| Method and path | Request | Purpose and response |
+|---|---|---|
+| `GET /api/auth/me` | Session cookie or bearer token | Return the current user and CSRF token. |
+| `POST /api/auth/signup` | `{"username":"<username>","password":"<password>","confirmPassword":"<password>"}` | Create an account and start a session (`201`). `confirmPassword` is optional and defaults to `password`. |
+| `POST /api/auth/login` | `{"username":"<username>","password":"<password>"}` | Start a session (`200`). |
+| `POST /api/auth/logout` | Authenticated cookie session requires `X-CSRF-Token` | End the current session and clear the session cookie. |
+
+Signup and login return the same JSON shape (and set `sn_session` as a response cookie):
+
+```json
+{
+  "user": {
+    "id": 7,
+    "username": "<username>",
+    "createdAt": "2026-01-15T12:00:00Z"
+  },
+  "csrfToken": "<csrf-token>"
+}
+```
+
+Logout returns `{"success":true}`. With `"clientType":"mobile"` in the signup or login body, the response also contains `"token":"<bearer-token>"`.
+
+### Notes
+
+| Method and path | Purpose and request/response |
+|---|---|
+| `GET /api/notes?q=&folderId=&tag=&sort=&order=` | List and filter the current user's notes. `folderId` and `tag` are IDs; `sort` accepts `date` (default) or `title`; `order` accepts `asc` or `desc` (default). Returns `{"notes":[...],"total":1}` and adds `relatedSearches` when `q` is non-empty. |
+| `GET /api/notes/recent` | Return up to 10 recently updated notes as an array. |
+| `GET /api/notes/{id}` | Return `{"note":...,"keywords":[...],"relatedNotes":[...],"relatedMatches":[...]}`. |
+| `POST /api/notes` | Create a note (`201`). Body accepts `title` (required), `content`, `contentFormat` (`plain` by default or `html`), `contentHtml`, `folderId`, `tags` (array of names or delimited string), and `isPinned`. Returns the created note. |
+| `PUT /api/notes/{id}` | Update a note. Accepts the same note fields; omitted fields retain their current values. Include `expectedVersion` (or `version`) to detect concurrent edits. Returns the updated note or `409` with the latest note on conflict. |
+| `DELETE /api/notes/{id}` | Delete a note. Returns `{"success":true,"message":"Note deleted successfully."}`. |
+| `PATCH /api/notes/{id}/pin` | Toggle the pinned state. An optional `{"expectedVersion":1}` body enables conflict detection. Returns the updated note or `409` on conflict. `POST` is also accepted by the handler. |
+| `POST /api/notes/{id}/summarize` | Request an AI summary. Returns `{"summary":"...","provider":"...","note":{...}}`; returns `503` if summary service is not configured and `502` if the provider request fails. |
+
+Note objects use fields like the following; null fields are included in JSON:
+
+```json
+{
+  "id": 42,
+  "title": "Example note",
+  "content": "A short note.",
+  "contentFormat": "plain",
+  "contentHtml": null,
+  "folder": {"id": 3, "name": "Research"},
+  "tags": [{"id": 2, "name": "java"}],
+  "attachments": [],
+  "aiSummary": null,
+  "aiSummaryUpdatedAt": null,
+  "isPinned": false,
+  "version": 1,
+  "createdAt": "2026-01-15T12:00:00Z",
+  "updatedAt": "2026-01-15T12:00:00Z"
+}
+```
+
+For example, a create request can be:
+
+```json
+{
+  "title": "Example note",
+  "content": "A short note.",
+  "contentFormat": "plain",
+  "folderId": 3,
+  "tags": ["java", "study"],
+  "isPinned": false
+}
+```
+
+### Folders and tags
+
+| Method and path | Purpose and request/response |
+|---|---|
+| `GET /api/folders` | List the current user's folders with note counts: `[{"id":3,"name":"Research","noteCount":2}]`. |
+| `GET /api/folders/{id}` | Return one folder as `{"id":3,"name":"Research"}`. |
+| `POST /api/folders` | Create a folder from `{"name":"Research"}`; returns the folder (`201`). |
+| `PUT /api/folders/{id}` | Rename a folder using `{"name":"New name"}`; returns the updated folder. |
+| `DELETE /api/folders/{id}` | Delete a folder. Returns `{"success":true,"message":"Folder deleted. Notes have been moved to unfiled."}`. |
+| `GET /api/tags` | List the current user's tags with usage counts: `[{"id":2,"name":"java","count":4}]`. |
+
+### Attachments
+
+| Method and path | Purpose and request/response |
+|---|---|
+| `GET /api/notes/{id}/attachments` | List attachment metadata for a note as an array. |
+| `POST /api/notes/{id}/attachments` | Upload one file part as `multipart/form-data` (the frontend names the part `file`); returns attachment metadata (`201`). |
+| `GET /api/attachments/{id}` | Download the attachment bytes. `?inline=1` requests inline display for supported images; other downloads use attachment disposition. |
+| `DELETE /api/attachments/{id}` | Delete attachment metadata and attempt stored-file cleanup. Returns `{"success":true,"message":"Attachment deleted."}` when the record is deleted. |
+
+Attachment metadata includes `id`, `noteId`, `originalFilename`, `contentType`, `fileSize`, `storageProvider`, and `createdAt`. The download response is binary, not JSON.
+
 ---
 
 ## Database Setup & Non-Destructive Migrations
