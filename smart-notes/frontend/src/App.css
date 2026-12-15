@@ -2598,6 +2598,25 @@ textarea.form-input {
   margin: 0;
 }
 
+.ai-summary-loading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.ai-summary-loading strong {
+  display: block;
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+.ai-summary-loading p {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 /* Attachments Section */
 .attachments-section {
   margin-top: 28px;
