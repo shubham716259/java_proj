@@ -120,6 +120,7 @@ export default function Sidebar({
 
   return (
     <motion.aside
+      id="workspace-navigation"
       className={`sidebar ${isOpen ? 'mobile-open' : ''}`}
       aria-label="Workspace navigation"
       aria-hidden={isMobile && !isOpen ? true : undefined}
