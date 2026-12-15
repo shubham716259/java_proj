@@ -26,6 +26,24 @@ A full-stack personal knowledge management web application built with a **React 
 
 ---
 
+## How the Application Communicates
+
+The React frontend does not access the database directly. It sends JSON HTTP requests to `/api` endpoints using the shared `fetch` API in `smart-notes/frontend/src/api.js`.
+
+For local development, Vite runs on port `5173` and proxies `/api` requests to the Java server on port `8080`. The Java server is built with `com.sun.net.httpserver` and exposes routes such as `/api/auth`, `/api/notes`, `/api/folders`, `/api/tags`, `/api/attachments`, and `/api/sync`.
+
+In the same-origin production layout, the Java server first serves the built React files and then handles `/api/*` requests through the same HTTP server. Java handlers validate requests and use DAO classes for JDBC database operations. The DAOs read and write MySQL/TiDB through `DBConnection`; database migrations are applied by `MigrationRunner` unless automatic migration is disabled.
+
+The usual request flow is:
+
+```text
+React page -> fetch /api endpoint -> Java HttpHandler -> DAO -> JDBC -> MySQL/TiDB
+```
+
+Successful and error responses use JSON. The frontend includes HTTP-only session credentials and sends the CSRF token for write requests when one is available.
+
+---
+
 ## Database Setup & Non-Destructive Migrations
 
 > **Warning:** Legacy `schema.sql` files contain `DROP TABLE IF EXISTS` statements. Do **not** run them on a database with existing data.
@@ -83,18 +101,36 @@ Configure credentials via environment variables (see `.env.example`):
 
 ## Running Locally
 
-### 1. Start the Java Backend
+### Prerequisites
+
+* Java 17
+* Node.js and npm
+* A running MySQL or TiDB database
+
+The project can run in two modes:
+
+* **Combined mode:** build the React application, then serve the frontend and API from the Java server on port `8080`.
+* **Vite development mode:** run React on port `5173` and proxy API calls to Java on port `8080`.
+
+### 1. Configure the Database
+
+Configure the Java backend using environment variables or `config.properties` in the backend working directory. The source code reads `DB_URL`, `DB_USER`, and `DB_PASSWORD` for the JDBC connection and applies non-destructive migrations automatically when `AUTO_MIGRATE` is not `false`.
+
+Do not commit real database credentials. Copy `.env.example` only as a non-secret template.
+
+### 2. Start the Java Backend
 
 ```powershell
 cd smart-notes/backend
 javac --release 17 -encoding UTF-8 -cp "lib/mysql-connector-j.jar;lib/gson.jar;src" -d bin src/model/*.java src/util/*.java src/dao/*.java src/service/*.java src/handler/*.java src/Main.java
-$env:DB_PASSWORD="your_mysql_password"
 java -cp "bin;lib/mysql-connector-j.jar;lib/gson.jar" Main
 ```
 
-### 2. Start the React Dev Server
+Set the database environment variables in the shell before starting Java. For a backend-only check, the health endpoint is available at `http://localhost:8080/api/health`.
 
-In another terminal:
+### 3. Start the React Frontend
+
+For Vite development mode, open another terminal:
 
 ```powershell
 cd smart-notes/frontend
@@ -102,7 +138,20 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173/`. Vite proxies `/api/*` directly to `http://localhost:8080`, or you can build the frontend (`npm run build`) and access the combined app directly at `http://localhost:8080/`.
+Open `http://localhost:5173/`. Vite forwards `/api/*` to `http://localhost:8080` unless `VITE_DEV_PROXY_TARGET` is set.
+
+For combined mode, build the frontend before starting the Java server:
+
+```powershell
+cd smart-notes/frontend
+npm run build
+
+cd ../backend
+javac --release 17 -encoding UTF-8 -cp "lib/mysql-connector-j.jar;lib/gson.jar;src" -d bin src/model/*.java src/util/*.java src/dao/*.java src/service/*.java src/handler/*.java src/Main.java
+java -cp "bin;lib/mysql-connector-j.jar;lib/gson.jar" Main
+```
+
+Then open `http://localhost:8080/`. The Java server serves `smart-notes/frontend/dist` and the API from the same origin.
 
 ---
 

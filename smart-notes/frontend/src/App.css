@@ -146,6 +146,31 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 999;
+  transform: translateY(-150%);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  color: var(--text);
+  border: 1px solid var(--border-hover);
+  box-shadow: var(--shadow-md);
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform var(--transition-fast);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.content-area:focus {
+  outline: none;
+}
+
 /* Headings Typography */
 h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.03em;
@@ -2571,6 +2596,25 @@ textarea.form-input {
   font-size: 0.875rem;
   color: var(--muted);
   margin: 0;
+}
+
+.ai-summary-loading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.ai-summary-loading strong {
+  display: block;
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+.ai-summary-loading p {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 /* Attachments Section */
