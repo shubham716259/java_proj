@@ -103,55 +103,54 @@ Configure credentials via environment variables (see `.env.example`):
 
 ### Prerequisites
 
-* Java 17
+* Java Development Kit (JDK) 17, with `java` and `javac` available in your terminal
 * Node.js and npm
-* A running MySQL or TiDB database
+* MySQL 8 running locally (and the MySQL command-line client available as `mysql`)
 
-The project can run in two modes:
+The standard development setup runs the Java API on port `8080` and the Vite frontend on port `5173`. Run each server in its own terminal. The Vite development server proxies `/api` requests to `http://localhost:8080`.
 
-* **Combined mode:** build the React application, then serve the frontend and API from the Java server on port `8080`.
-* **Vite development mode:** run React on port `5173` and proxy API calls to Java on port `8080`.
+### 1. Create the local database and configure credentials
 
-### 1. Configure the Database
-
-Configure the Java backend using environment variables or `config.properties` in the backend working directory. The source code reads `DB_URL`, `DB_USER`, and `DB_PASSWORD` for the JDBC connection and applies non-destructive migrations automatically when `AUTO_MIGRATE` is not `false`.
-
-Do not commit real database credentials. Copy `.env.example` only as a non-secret template.
-
-### 2. Start the Java Backend
+From the repository root, create the database if it does not already exist:
 
 ```powershell
-cd smart-notes/backend
-javac --release 17 -encoding UTF-8 -cp "lib/mysql-connector-j.jar;lib/gson.jar;src" -d bin src/model/*.java src/util/*.java src/dao/*.java src/service/*.java src/handler/*.java src/Main.java
-java -cp "bin;lib/mysql-connector-j.jar;lib/gson.jar" Main
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS notes_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 ```
 
-Set the database environment variables in the shell before starting Java. For a backend-only check, the health endpoint is available at `http://localhost:8080/api/health`.
+Create or update a `.env` file in the repository root with your local database settings:
 
-### 3. Start the React Frontend
+```dotenv
+DB_URL=jdbc:mysql://127.0.0.1:3306/notes_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+DB_USER=root
+DB_PASSWORD=your_local_mysql_password
+AUTO_MIGRATE=true
+```
 
-For Vite development mode, open another terminal:
+Replace the example password with your local MySQL password (leave it empty if your local account has no password). The root `.env` file is ignored by Git, and `smart-notes/backend/run.bat` loads it when starting the API. Do not commit credentials. On startup, the backend applies its non-destructive database migrations automatically; you do not need to run `schema.sql` for a fresh local setup.
+
+### 2. Build and start the Java backend
+
+In a terminal opened at the repository root, run:
 
 ```powershell
-cd smart-notes/frontend
-npm install
+cd smart-notes\backend
+.\build.bat
+.\run.bat
+```
+
+The scripts compile the Java sources with the checked-in MySQL and Gson JARs, then start the API at `http://localhost:8080`. Keep this terminal open.
+
+### 3. Install and start the React frontend
+
+Open a second terminal at the repository root and run:
+
+```powershell
+cd smart-notes\frontend
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173/`. Vite forwards `/api/*` to `http://localhost:8080` unless `VITE_DEV_PROXY_TARGET` is set.
-
-For combined mode, build the frontend before starting the Java server:
-
-```powershell
-cd smart-notes/frontend
-npm run build
-
-cd ../backend
-javac --release 17 -encoding UTF-8 -cp "lib/mysql-connector-j.jar;lib/gson.jar;src" -d bin src/model/*.java src/util/*.java src/dao/*.java src/service/*.java src/handler/*.java src/Main.java
-java -cp "bin;lib/mysql-connector-j.jar;lib/gson.jar" Main
-```
-
-Then open `http://localhost:8080/`. The Java server serves `smart-notes/frontend/dist` and the API from the same origin.
+Open the Vite URL shown in the terminal (by default, `http://localhost:5173/`). Leave both servers running while using the app. If the API is running on another host or port, set `VITE_DEV_PROXY_TARGET` before starting Vite; its default is `http://localhost:8080`.
 
 ---
 
