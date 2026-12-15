@@ -124,6 +124,7 @@ export default function RichTextEditor({
           id="content"
           className="rich-editor-surface"
           contentEditable
+          spellCheck={true}
           role="textbox"
           aria-multiline="true"
           aria-label="Note content"
@@ -136,6 +137,7 @@ export default function RichTextEditor({
           id="content"
           className="form-input rich-plain-textarea"
           placeholder="Write your study notes and explanations here..."
+          spellCheck={true}
           value={plainContent}
           onChange={(e) => onPlainChange(e.target.value)}
         />

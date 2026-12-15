@@ -58,9 +58,13 @@ export default function DashboardPage({
       const all = allRes.notes || [];
       const sorted = sortedRes.notes || [];
 
+      const pinned = all.filter((n) => n.isPinned);
+      const pinnedIds = new Set(pinned.map((n) => n.id));
+      const otherSorted = sorted.filter((n) => !pinnedIds.has(n.id));
+
       setTotalNotes(all.length);
-      setPinnedNotes(all.filter((n) => n.isPinned));
-      setRecentNotes(sorted.slice(0, 10));
+      setPinnedNotes(pinned);
+      setRecentNotes(otherSorted.slice(0, 10));
 
       const defaultAnchor = sorted[0] || all[0] || null;
       setSelectedNoteId((prev) => {
@@ -150,12 +154,12 @@ export default function DashboardPage({
           <Link to="/notes" className="btn">
             Browse all notes
           </Link>
-          <Link to="/notes/new" className="btn btn-primary">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <Link to="/notes/new" className="btn btn-ghost">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
-            <span>New Note</span>
+            <span>Quick Note</span>
           </Link>
         </div>
       </div>
@@ -167,7 +171,7 @@ export default function DashboardPage({
             <div className="stat-label">All notes</div>
             <div className="stat-value">{totalNotes}</div>
           </div>
-          <span className="stat-icon" aria-hidden="true">
+          <span className="stat-icon stat-icon--indigo" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
               <polyline points="14 2 14 8 20 8" />
@@ -180,7 +184,7 @@ export default function DashboardPage({
             <div className="stat-label">Pinned</div>
             <div className="stat-value">{pinnedNotes.length}</div>
           </div>
-          <span className="stat-icon" aria-hidden="true">
+          <span className="stat-icon stat-icon--amber" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="12" y1="17" x2="12" y2="22" />
               <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a1 1 0 0 0 0-2H8a1 1 0 0 0 0 2h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
@@ -193,7 +197,7 @@ export default function DashboardPage({
             <div className="stat-label">Folders</div>
             <div className="stat-value">{totalFolders}</div>
           </div>
-          <span className="stat-icon" aria-hidden="true">
+          <span className="stat-icon stat-icon--cyan" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
             </svg>
@@ -205,7 +209,7 @@ export default function DashboardPage({
             <div className="stat-label">Tags</div>
             <div className="stat-value">{totalTags}</div>
           </div>
-          <span className="stat-icon" aria-hidden="true">
+          <span className="stat-icon stat-icon--emerald" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
               <line x1="7" y1="7" x2="7.01" y2="7" />
@@ -243,11 +247,11 @@ export default function DashboardPage({
         />
       </div>
 
-      {/* Recent Notes Section with Sort & Grid/List View Controls */}
+      {/* Recent / Other Notes Section with Sort & Grid/List View Controls */}
       <div style={{ marginBottom: '36px' }}>
         <div className="section-header-row" style={{ flexWrap: 'wrap' }}>
           <div className="suggestions-heading" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: 0 }}>
-            <span>Recent Notes</span>
+            <span>{pinnedNotes.length > 0 ? 'Other Notes' : 'Recent Notes'}</span>
             {recentNotes.length > 0 && <span className="count-badge">{recentNotes.length}</span>}
           </div>
 
@@ -256,7 +260,7 @@ export default function DashboardPage({
               className="sort-select-sm"
               value={sortOption}
               onChange={(e) => setSortOption(e.target.value)}
-              aria-label="Sort recent notes"
+              aria-label="Sort notes"
             >
               <option value="date_desc">Newest first</option>
               <option value="date_asc">Oldest first</option>
@@ -305,18 +309,27 @@ export default function DashboardPage({
           </div>
         </div>
 
-        <NoteList
-          notes={recentNotes}
-          loading={loading}
-          motionKey={`dashboard-recent-${sortOption}-${viewMode}`}
-          viewMode={viewMode}
-          selectedNoteId={selectedNoteId}
-          onSelectNote={setSelectedNoteId}
-          emptyMessage="Nothing here yet. Click 'New Note' to start capturing ideas."
-          showCreateAction={true}
-          onTogglePin={handleTogglePin}
-          onDeleteClick={(note) => setDeleteTarget(note)}
-        />
+        {!loading && pinnedNotes.length > 0 && recentNotes.length === 0 ? (
+          <div className="compact-empty-note">
+            <span>All your notes are pinned above.</span>
+            <Link to="/notes/new" className="btn btn-sm btn-ghost">
+              + Quick Note
+            </Link>
+          </div>
+        ) : (
+          <NoteList
+            notes={recentNotes}
+            loading={loading}
+            motionKey={`dashboard-recent-${sortOption}-${viewMode}`}
+            viewMode={viewMode}
+            selectedNoteId={selectedNoteId}
+            onSelectNote={setSelectedNoteId}
+            emptyMessage="Nothing here yet. Click 'Quick Note' to start capturing ideas."
+            showCreateAction={true}
+            onTogglePin={handleTogglePin}
+            onDeleteClick={(note) => setDeleteTarget(note)}
+          />
+        )}
       </div>
 
       {/* Suggested for you Section */}

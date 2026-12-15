@@ -228,6 +228,7 @@ export default function NoteFormPage({ onDataChange }) {
             required
             maxLength={255}
             placeholder="Untitled note..."
+            spellCheck={true}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             autoFocus

@@ -122,12 +122,12 @@ export default function NotesPage({ syncRevision = 0, onDataChange }) {
             {visibleNotes.length} {visibleNotes.length === 1 ? 'note' : 'notes'} found
           </div>
         </div>
-        <Link to="/notes/new" className="btn btn-primary">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <Link to="/notes/new" className="btn btn-ghost">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
-          <span>New Note</span>
+          <span>Quick Note</span>
         </Link>
       </div>
 
@@ -245,34 +245,38 @@ export default function NotesPage({ syncRevision = 0, onDataChange }) {
         )}
       </div>
 
-      {/* Active filter summary chips */}
+      {/* Dismissible active filter banner */}
       {(q || folderId || tag || pinnedOnly) && (
-        <div className="active-filter-strip">
-          <span className="active-filter-label">Active:</span>
-          {pinnedOnly && (
-            <button type="button" className="filter-chip-btn" onClick={() => updateParam('pinned', '')}>
-              <span>Pinned</span>
-              <span aria-hidden="true">&times;</span>
-            </button>
-          )}
-          {selectedFolder && (
-            <button type="button" className="filter-chip-btn" onClick={() => updateParam('folderId', '')}>
-              <span>Folder: {selectedFolder.name}</span>
-              <span aria-hidden="true">&times;</span>
-            </button>
-          )}
-          {selectedTag && (
-            <button type="button" className="filter-chip-btn" onClick={() => updateParam('tag', '')}>
-              <span>Tag: #{selectedTag.name}</span>
-              <span aria-hidden="true">&times;</span>
-            </button>
-          )}
-          {q && (
-            <button type="button" className="filter-chip-btn" onClick={() => updateParam('q', '')}>
-              <span>Search: &ldquo;{q}&rdquo;</span>
-              <span aria-hidden="true">&times;</span>
-            </button>
-          )}
+        <div className="active-filter-banner" role="region" aria-label="Active filters">
+          <div className="active-filter-banner-chips">
+            {pinnedOnly && (
+              <button type="button" className="filter-chip-btn" onClick={() => updateParam('pinned', '')}>
+                <span>Filtered by Pinned</span>
+                <span aria-hidden="true">&times;</span>
+              </button>
+            )}
+            {selectedFolder && (
+              <button type="button" className="filter-chip-btn" onClick={() => updateParam('folderId', '')}>
+                <span>Filtered by folder &ldquo;{selectedFolder.name}&rdquo;</span>
+                <span aria-hidden="true">&times;</span>
+              </button>
+            )}
+            {selectedTag && (
+              <button type="button" className="filter-chip-btn" onClick={() => updateParam('tag', '')}>
+                <span>Filtered by #{selectedTag.name}</span>
+                <span aria-hidden="true">&times;</span>
+              </button>
+            )}
+            {q && (
+              <button type="button" className="filter-chip-btn" onClick={() => updateParam('q', '')}>
+                <span>Filtered by &ldquo;{q}&rdquo;</span>
+                <span aria-hidden="true">&times;</span>
+              </button>
+            )}
+          </div>
+          <button type="button" className="active-filter-clear" onClick={handleClearFilters}>
+            Clear all
+          </button>
         </div>
       )}
 

@@ -128,13 +128,7 @@ export default function Sidebar({
       transition={DRAWER_SPRING}
     >
       <Link to="/" className="brand" onClick={handleNavClick}>
-        <div className="logo-container">
-          <Logo size={36} showText={false} />
-          <div className="brand-text-wrap">
-            <span className="logo-text">Smart Notes</span>
-            <span className="brand-sub">Knowledge Workspace</span>
-          </div>
-        </div>
+        <Logo variant="navbar" />
       </Link>
 
       <Link

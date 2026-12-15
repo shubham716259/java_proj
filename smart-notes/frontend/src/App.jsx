@@ -45,6 +45,9 @@ function AppShell({
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [syncRevision, setSyncRevision] = useState(0);
   const lastFocusSyncRef = useRef(0);
+  const mainContentRef = useRef(null);
+  const rafRef = useRef(null);
+  const pendingPointerRef = useRef({ x: 0, y: 0 });
   const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 
   const refreshWorkspace = useCallback(async (triggerPageRefresh = false) => {
@@ -113,6 +116,40 @@ function AppShell({
     return () => window.removeEventListener('keydown', onEsc);
   }, [mobileMenuOpen]);
 
+  // Clean up any pending cursor-spotlight animation frame
+  useEffect(() => {
+    return () => {
+      if (rafRef.current != null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  const handleWorkspaceMouseMove = useCallback((e) => {
+    pendingPointerRef.current = { x: e.clientX, y: e.clientY };
+    if (rafRef.current != null) return;
+
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const el = mainContentRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const x = pendingPointerRef.current.x - rect.left;
+      const y = pendingPointerRef.current.y - rect.top;
+      el.style.setProperty('--mouse-x', `${x}px`);
+      el.style.setProperty('--mouse-y', `${y}px`);
+      el.classList.add('spotlight-active');
+    });
+  }, []);
+
+  const handleWorkspaceMouseLeave = useCallback(() => {
+    if (rafRef.current != null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    mainContentRef.current?.classList.remove('spotlight-active');
+  }, []);
+
   const syncLabel = syncing
     ? 'Syncing...'
     : lastSyncedAt
@@ -144,7 +181,19 @@ function AppShell({
         onLogout={onLogout}
       />
 
-      <div className="main-content">
+      <div
+        ref={mainContentRef}
+        className="main-content"
+        onMouseMove={handleWorkspaceMouseMove}
+        onMouseLeave={handleWorkspaceMouseLeave}
+      >
+        <div className="workspace-bg-layer" aria-hidden="true">
+          <div className="workspace-aurora-blob workspace-aurora-blob--indigo" />
+          <div className="workspace-aurora-blob workspace-aurora-blob--violet" />
+          <div className="workspace-dots-base" />
+          <div className="workspace-dots-spotlight" />
+        </div>
+
         <header className="topbar">
           <div className="topbar-left">
             <button
@@ -168,7 +217,7 @@ function AppShell({
               )}
             </button>
             <Link to="/" className="topbar-brand-link" aria-label="Smart Notes Home">
-              <Logo size={26} showText={false} />
+              <Logo variant="navbar" showText={false} />
             </Link>
             <div className="topbar-title">
               My Knowledge Base
@@ -236,12 +285,12 @@ function AppShell({
               <span className="sync-status-label">{syncLabel}</span>
             </button>
             <ThemeToggle />
-            <Link to="/notes/new" className="btn btn-primary topbar-new-btn">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <Link to="/notes/new" className="btn btn-ghost topbar-new-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
-              <span>New Note</span>
+              <span>Quick Note</span>
             </Link>
           </div>
         </header>
