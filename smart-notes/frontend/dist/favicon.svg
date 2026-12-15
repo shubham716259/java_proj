@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
   <defs>
     <linearGradient id="bgGrad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.28"/>
-      <stop offset="55%" stop-color="#a855f7" stop-opacity="0.14"/>
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#ec4899" stop-opacity="0.14"/>
       <stop offset="100%" stop-color="#13141f" stop-opacity="0"/>
     </linearGradient>
   </defs>
   <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="8" fill="#13141f"/>
-  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="8" fill="url(#bgGrad)" stroke="#818cf8" stroke-opacity="0.35" stroke-width="1.25"/>
-  <path d="M10 7.25h7.5L22.25 12v11a1.75 1.75 0 0 1-1.75 1.75H10A1.75 1.75 0 0 1 8.25 23V9A1.75 1.75 0 0 1 10 7.25Z" stroke="#a5b4fc" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M17.25 7.25V12H22" stroke="#a5b4fc" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M15.25 14.25l.9 2.45 2.45.9-2.45.9-.9 2.45-.9-2.45-2.45-.9 2.45-.9Z" fill="#818cf8"/>
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="8" fill="url(#bgGrad)" stroke="#fb7185" stroke-opacity="0.35" stroke-width="1.25"/>
+  <path d="M10 7.25h7.5L22.25 12v11a1.75 1.75 0 0 1-1.75 1.75H10A1.75 1.75 0 0 1 8.25 23V9A1.75 1.75 0 0 1 10 7.25Z" stroke="#fda4af" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M17.25 7.25V12H22" stroke="#fda4af" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15.25 14.25l.9 2.45 2.45.9-2.45.9-.9 2.45-.9-2.45-2.45-.9 2.45-.9Z" fill="#fb7185"/>
 </svg>
