@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { getNoteById, togglePin, deleteNote, summarizeNote } from '../api';
 import NoteCard from '../components/NoteCard';
 import AttachmentsSection from '../components/AttachmentsSection';
@@ -17,12 +17,35 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
   const [keywords, setKeywords] = useState([]);
   const [relatedMatches, setRelatedMatches] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [summarizing, setSummarizing] = useState(false);
+  const [summaryPhase, setSummaryPhase] = useState('idle'); // 'idle' | 'analyzing' | 'summarizing' | 'streaming'
+  const [streamedSummary, setStreamedSummary] = useState('');
   const [summaryNotice, setSummaryNotice] = useState(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
   const [toastType, setToastType] = useState('error');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const loadedIdRef = useRef(null);
+  const summaryAbortRef = useRef(null);
+  const phaseTimerRef = useRef(null);
+  const streamTimerRef = useRef(null);
+  const copyResetTimerRef = useRef(null);
+  const summaryRunIdRef = useRef(0);
+
+  const cancelSummaryWork = useCallback(() => {
+    summaryRunIdRef.current += 1;
+    if (phaseTimerRef.current) {
+      window.clearTimeout(phaseTimerRef.current);
+      phaseTimerRef.current = null;
+    }
+    if (streamTimerRef.current) {
+      window.clearInterval(streamTimerRef.current);
+      streamTimerRef.current = null;
+    }
+    if (summaryAbortRef.current) {
+      summaryAbortRef.current.abort();
+      summaryAbortRef.current = null;
+    }
+  }, []);
 
   const showToast = (msg, type = 'error') => {
     setToastMessage(msg);
@@ -54,8 +77,24 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
 
   useEffect(() => {
     const isSameNote = loadedIdRef.current === id;
+    if (!isSameNote) {
+      cancelSummaryWork();
+      setSummaryPhase('idle');
+      setStreamedSummary('');
+      setSummaryNotice(null);
+      setCopiedSummary(false);
+    }
     loadNoteDetail(isSameNote);
-  }, [id, loadNoteDetail, syncRevision]);
+  }, [id, loadNoteDetail, syncRevision, cancelSummaryWork]);
+
+  useEffect(() => {
+    return () => {
+      cancelSummaryWork();
+      if (copyResetTimerRef.current) {
+        window.clearTimeout(copyResetTimerRef.current);
+      }
+    };
+  }, [cancelSummaryWork]);
 
   const handleTogglePin = async () => {
     if (!note) return;
@@ -81,21 +120,134 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
   };
 
   const handleSummarize = async () => {
-    if (!note) return;
-    setSummarizing(true);
+    if (!note || summaryPhase !== 'idle') return;
+    cancelSummaryWork();
+    const runId = ++summaryRunIdRef.current;
+    const controller = new AbortController();
+    summaryAbortRef.current = controller;
+
     setSummaryNotice(null);
+    setCopiedSummary(false);
+    setStreamedSummary('');
+    setSummaryPhase('analyzing');
+
+    phaseTimerRef.current = window.setTimeout(() => {
+      if (summaryRunIdRef.current !== runId) return;
+      setSummaryPhase((curr) => (curr === 'analyzing' ? 'summarizing' : curr));
+    }, 450);
+
     try {
-      const res = await summarizeNote(note.id);
-      if (res.note) {
-        setNote(res.note);
-      } else if (res.summary) {
-        setNote((prev) => ({ ...prev, aiSummary: res.summary }));
+      const res = await summarizeNote(note.id, {
+        signal: controller.signal,
+        onChunk: (partial) => {
+          if (summaryRunIdRef.current !== runId) return;
+          if (phaseTimerRef.current) {
+            window.clearTimeout(phaseTimerRef.current);
+            phaseTimerRef.current = null;
+          }
+          setSummaryPhase('streaming');
+          setStreamedSummary(partial);
+        },
+      });
+
+      if (phaseTimerRef.current) {
+        window.clearTimeout(phaseTimerRef.current);
+        phaseTimerRef.current = null;
       }
-      showToast('Summary generated and saved.', 'success');
+      if (summaryRunIdRef.current !== runId) return;
+
+      const finalText = (res?.summary || res?.note?.aiSummary || '').trim();
+      const nextNoteMeta = res?.note || null;
+
+      if (!finalText) {
+        if (nextNoteMeta) setNote(nextNoteMeta);
+        setSummaryPhase('idle');
+        return;
+      }
+
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (res?.streamed || prefersReducedMotion) {
+        setNote((prev) => nextNoteMeta || (prev ? { ...prev, aiSummary: finalText } : prev));
+        setStreamedSummary('');
+        setSummaryPhase('idle');
+        showToast('Summary generated and saved.', 'success');
+        return;
+      }
+
+      // Smoothly transition through "Summarizing..." and stream tokens word-by-word
+      setSummaryPhase('summarizing');
+      await new Promise((resolve) => {
+        phaseTimerRef.current = window.setTimeout(resolve, 180);
+      });
+      if (summaryRunIdRef.current !== runId) return;
+
+      const tokens = finalText.match(/\S+\s*/g) || [finalText];
+      const stepSize = Math.max(1, Math.ceil(tokens.length / 85));
+      let index = 0;
+
+      setSummaryPhase('streaming');
+      setStreamedSummary('');
+
+      streamTimerRef.current = window.setInterval(() => {
+        if (summaryRunIdRef.current !== runId) {
+          window.clearInterval(streamTimerRef.current);
+          streamTimerRef.current = null;
+          return;
+        }
+        index = Math.min(tokens.length, index + stepSize);
+        setStreamedSummary(tokens.slice(0, index).join(''));
+
+        if (index >= tokens.length) {
+          window.clearInterval(streamTimerRef.current);
+          streamTimerRef.current = null;
+          setNote((prev) => nextNoteMeta || (prev ? { ...prev, aiSummary: finalText } : prev));
+          setStreamedSummary('');
+          setSummaryPhase('idle');
+          showToast('Summary generated and saved.', 'success');
+        }
+      }, 24);
     } catch (err) {
+      if (err?.name === 'AbortError' || summaryRunIdRef.current !== runId) return;
+      if (phaseTimerRef.current) {
+        window.clearTimeout(phaseTimerRef.current);
+        phaseTimerRef.current = null;
+      }
+      setStreamedSummary('');
+      setSummaryPhase('idle');
       setSummaryNotice(err.message || 'Could not generate summary right now.');
     } finally {
-      setSummarizing(false);
+      if (summaryAbortRef.current === controller) {
+        summaryAbortRef.current = null;
+      }
+    }
+  };
+
+  const handleCopySummary = async () => {
+    const textToCopy = (streamedSummary || note?.aiSummary || '').trim();
+    if (!textToCopy) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(textToCopy);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = textToCopy;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setCopiedSummary(true);
+      if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current);
+      copyResetTimerRef.current = window.setTimeout(() => setCopiedSummary(false), 2000);
+    } catch {
+      showToast('Could not copy summary to clipboard.', 'error');
     }
   };
 
@@ -124,6 +276,17 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
   const updatedDate = formatDateTime(note.updatedAt);
   const isRichHtml = note.contentFormat === 'html' && note.contentHtml;
   const safeHtml = isRichHtml ? sanitizeHtmlForRender(note.contentHtml) : '';
+  const isBusy = summaryPhase !== 'idle';
+  const isThinking = summaryPhase === 'analyzing' || summaryPhase === 'summarizing';
+  const isStreaming = summaryPhase === 'streaming';
+  const displayedSummary = isStreaming ? streamedSummary : (note.aiSummary || '');
+  const showSummaryCard = isBusy || Boolean(note.aiSummary) || Boolean(summaryNotice);
+  const summarizeButtonLabel =
+    summaryPhase === 'analyzing'
+      ? 'Analyzing note...'
+      : isBusy
+        ? 'Summarizing...'
+        : 'Summarize';
 
   return (
     <div className="note-detail-shell">
@@ -135,13 +298,28 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
         <div className="detail-action-group">
           <button
             type="button"
-            className="btn btn-sm"
+            className={`btn btn-sm btn-summarize ${isBusy ? 'is-busy' : ''}`}
             onClick={handleSummarize}
-            disabled={summarizing}
-            aria-busy={summarizing}
+            disabled={isBusy}
+            aria-busy={isBusy}
             title={capabilities.aiSummaryEnabled ? 'Summarize note text and attached formula sheets/files' : 'AI provider status checked on server'}
           >
-            {summarizing ? 'Summarizing...' : note.aiSummary ? 'Refresh summary' : 'Summarize'}
+            <svg
+              className={`summarize-sparkle-icon ${isBusy ? 'is-spinning' : ''}`}
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+              <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z" />
+            </svg>
+            <span>{summarizeButtonLabel}</span>
           </button>
           <button type="button" className="btn btn-sm" onClick={handleTogglePin}>
             {note.isPinned ? 'Unpin note' : 'Pin note'}
@@ -195,34 +373,96 @@ export default function NoteDetailPage({ capabilities = {}, syncRevision = 0, on
           </span>
         </div>
 
-        {/* Optional AI Summary Card */}
-        {(summarizing || note.aiSummary || summaryNotice) && (
-          <div className="ai-summary-card" aria-live="polite">
-            <div className="ai-summary-header">
-              <span className="ai-summary-badge">Summary</span>
-              {!summarizing && note.aiSummaryUpdatedAt && (
-                <span className="ai-summary-time">
-                  Generated {formatDateTime(note.aiSummaryUpdatedAt)}
-                </span>
-              )}
-            </div>
-            {summarizing ? (
-              <div className="ai-summary-loading" role="status">
-                <svg className="loading-spinner-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-                </svg>
-                <div>
-                  <strong>Creating your summary</strong>
-                  <p>Analyzing the note and any attached files. This may take a moment.</p>
+        {/* Animated AI Summary Container */}
+        <AnimatePresence initial={false}>
+          {showSummaryCard && (
+            <motion.section
+              key="ai-summary-card"
+              className={`ai-summary-card ${isBusy ? 'is-generating' : ''}`}
+              aria-live="polite"
+              aria-label="AI Summary"
+              initial={{ opacity: 0, y: -6, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.99 }}
+              transition={{ duration: 0.22, ease: CARD_EASE }}
+            >
+              <div className="ai-summary-header">
+                <div className="ai-summary-title-group">
+                  <span className="ai-summary-badge">
+                    <svg
+                      className={`ai-summary-badge-icon ${isBusy ? 'is-spinning' : ''}`}
+                      width="11"
+                      height="11"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 2l2.1 5.9L20 10l-5.9 2.1L12 18l-2.1-5.9L4 10l5.9-2.1L12 2z" />
+                    </svg>
+                    AI Summary
+                  </span>
+                  {!isBusy && !summaryNotice && note.aiSummaryUpdatedAt && (
+                    <span className="ai-summary-time">
+                      Generated {formatDateTime(note.aiSummaryUpdatedAt)}
+                    </span>
+                  )}
+                  {isBusy && (
+                    <span className="ai-summary-status-label">
+                      {summaryPhase === 'analyzing'
+                        ? 'Analyzing note & attachments...'
+                        : summaryPhase === 'summarizing'
+                          ? 'Synthesizing summary...'
+                          : 'Streaming response...'}
+                    </span>
+                  )}
                 </div>
+
+                {!isBusy && !summaryNotice && displayedSummary && (
+                  <button
+                    type="button"
+                    className={`ai-summary-copy-btn ${copiedSummary ? 'is-copied' : ''}`}
+                    onClick={handleCopySummary}
+                    aria-label={copiedSummary ? 'Summary copied' : 'Copy AI summary'}
+                  >
+                    {copiedSummary ? (
+                      <>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                        </svg>
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
-            ) : summaryNotice ? (
-              <p className="ai-summary-notice" role="alert">{summaryNotice}</p>
-            ) : (
-              <div className="ai-summary-body">{note.aiSummary}</div>
-            )}
-          </div>
-        )}
+
+              {isThinking ? (
+                <div className="ai-summary-skeleton" role="status" aria-label="Generating AI summary">
+                  <div className="ai-summary-skeleton-line ai-summary-skeleton-line--1" />
+                  <div className="ai-summary-skeleton-line ai-summary-skeleton-line--2" />
+                  <div className="ai-summary-skeleton-line ai-summary-skeleton-line--3" />
+                </div>
+              ) : summaryNotice ? (
+                <p className="ai-summary-notice" role="alert">{summaryNotice}</p>
+              ) : (
+                <div className="ai-summary-body">
+                  <span>{displayedSummary}</span>
+                  {isStreaming && (
+                    <span className="ai-summary-cursor" aria-hidden="true">▍</span>
+                  )}
+                </div>
+              )}
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         {/* Note Content */}
         {isRichHtml ? (

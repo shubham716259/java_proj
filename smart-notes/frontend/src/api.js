@@ -175,11 +175,68 @@ export async function togglePin(id, expectedVersion = null) {
   return handleResponse(res);
 }
 
-export async function summarizeNote(id) {
+export async function summarizeNote(id, { signal, onChunk } = {}) {
   const res = await apiFetch(`/notes/${id}/summarize`, {
     method: 'POST',
+    signal,
   });
-  return handleResponse(res);
+
+  if (!res.ok) {
+    return handleResponse(res);
+  }
+
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  const isJson = contentType.includes('application/json');
+
+  if (!isJson && res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let accumulated = '';
+    let sseBuffer = '';
+    const isSse = contentType.includes('text/event-stream');
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const decoded = decoder.decode(value, { stream: true });
+
+      if (isSse) {
+        sseBuffer += decoded;
+        const lines = sseBuffer.split(/\r?\n/);
+        sseBuffer = lines.pop() ?? '';
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trimStart();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const parsed = JSON.parse(payload);
+            const delta = parsed.delta ?? parsed.token ?? parsed.text ?? parsed.summary ?? '';
+            if (delta) {
+              accumulated += delta;
+              if (onChunk) onChunk(accumulated);
+            }
+          } catch {
+            accumulated += payload;
+            if (onChunk) onChunk(accumulated);
+          }
+        }
+      } else {
+        accumulated += decoded;
+        if (onChunk) onChunk(accumulated);
+      }
+    }
+
+    const flush = decoder.decode();
+    if (flush && !isSse) {
+      accumulated += flush;
+      if (onChunk) onChunk(accumulated);
+    }
+
+    return { summary: accumulated.trim(), streamed: true };
+  }
+
+  const data = await res.json();
+  return { ...data, streamed: false };
 }
 
 // Attachments API
